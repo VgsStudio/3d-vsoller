@@ -18,7 +18,11 @@ def lambda_handler(event, context):
             return error(405, "No server-initiated stream")  # Streamable HTTP: GET/SSE is optional
 
         if raw_path == "/mcp" and method == "POST":
-            reply = mcp.handle(_parse_body(event))
+            try:
+                msg = _parse_body(event)
+            except ValueError:
+                return response(200, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+            reply = mcp.handle(msg) if isinstance(msg, dict) else None
             return response(200, reply) if reply else response(202)
 
         if raw_path == "/prints" and method == "GET":

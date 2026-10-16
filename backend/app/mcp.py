@@ -137,10 +137,22 @@ def handle(msg: dict):
     elif method == "tools/list":
         result = {"tools": TOOLS}
     elif method == "tools/call":
-        fn = HANDLERS.get(msg["params"]["name"])
+        params = msg.get("params") or {}
+        fn = HANDLERS.get(params.get("name"))
         if not fn:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "Unknown tool"}}
-        result = {"content": [{"type": "text", "text": fn(**msg["params"].get("arguments", {}))}]}
+        props = next(t for t in TOOLS if t["name"] == params["name"])["inputSchema"]
+        args = params.get("arguments") or {}
+        missing = [k for k in props.get("required", []) if not isinstance(args.get(k), str) or not args[k].strip()]
+        try:
+            if missing:
+                text, err = f"Faltou informar: {', '.join(missing)}.", True
+            else:
+                text, err = fn(**{k: v for k, v in args.items() if k in props["properties"]}), False  # extra args ignored
+        except Exception as exc:  # noqa: BLE001
+            print(f"Tool {params['name']} failed: {exc!r}")
+            text, err = "Não consegui consultar isso agora. Tente de novo em instantes.", True
+        result = {"content": [{"type": "text", "text": text}], "isError": err}
     elif method == "ping":
         result = {}
     else:
