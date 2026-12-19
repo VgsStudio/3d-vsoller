@@ -15,6 +15,8 @@ _KIND_PREFIX = {
     "gcode": "gcode",
     "bed": "bed",
     "render": "renders",
+    "preview": "preview",
+    "thumb": "thumb",
 }
 
 

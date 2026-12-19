@@ -36,6 +36,9 @@ ALLOWED_FIELDS = {
     "bedTarget",
     "printTimeLeft",
     "printerState",
+    "previewKey",  # light mesh for the page; stlKey stays the original
+    "thumbKey",  # still of the 3D preview
+    "settings",  # slicing settings read from the gcode
 }
 
 CATEGORIES = {"print", "issue", "maintenance"}
@@ -114,6 +117,9 @@ def new_print(data: dict) -> dict:
         "renderKey": data.get("renderKey"),
         "tags": data.get("tags", []),
         "dimensions": data.get("dimensions", ""),
+        "previewKey": data.get("previewKey"),
+        "thumbKey": data.get("thumbKey"),
+        "settings": _to_decimal(data.get("settings") or {}),
         "createdAt": now,
         "updatedAt": now,
     }

@@ -34,6 +34,7 @@ import argparse
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -88,6 +89,28 @@ def _dates_to_utc(payload: dict) -> dict:
         if payload.get(field):
             payload[field] = datetime.fromisoformat(payload[field]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return payload
+
+
+def gcode_settings(path: str) -> dict:
+    """Slicing settings shown on the site, read from a CuraEngine gcode."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    start, _, body = text.partition(";LAYER:0")
+    out = {}
+    if m := re.search(r"^;Layer height: ([\d.]+)", start, re.M):
+        out["layerHeight"] = float(m[1])
+    if m := re.search(r"^;LAYER_COUNT:(\d+)", start, re.M):
+        out["layers"] = int(m[1])
+    for field, codes in (("nozzle", "M10[49]"), ("bed", "M1[49]0")):
+        pattern = rf"^{codes} S([\d.]+)"
+        first = [float(t) for t in re.findall(pattern, start, re.M) if float(t)][-1:]
+        # After layer 1 the target drops a few degrees; bigger drops are Cura's ramps on tiny layers.
+        rest = [t for t in map(float, re.findall(pattern, body, re.M)) if first and abs(t - first[0]) <= 10]
+        temps = [max(rest)] if rest else first
+        if temps:
+            out[field] = temps[0]
+    out["supports"] = ";TYPE:SUPPORT" in body
+    return out
 
 
 def _load_json_file(path: str | None) -> dict:
@@ -175,12 +198,13 @@ def cmd_upload(args):
     print(json.dumps({"key": key}, indent=2))
 
     if args.attach:
-        field_map = {"photo": "photos", "stl": "stlKey", "gcode": "gcodeKey", "bed": "bedPhotoKey", "render": "renderKey"}
+        field_map = {"photo": "photos", "stl": "stlKey", "gcode": "gcodeKey", "bed": "bedPhotoKey", "render": "renderKey", "preview": "previewKey", "thumb": "thumbKey"}
         field = field_map[args.kind]
         if field == "photos":
             _append_photo(args.id, api_key, key)
         else:
-            _request("PATCH", f"/prints/{args.id}", api_key, {field: key})
+            extra = {"settings": gcode_settings(args.file)} if args.kind == "gcode" else {}
+            _request("PATCH", f"/prints/{args.id}", api_key, {field: key, **extra})
 
 
 def _append_photo(print_id: str, api_key: str, key: str):
@@ -230,7 +254,7 @@ def main():
 
     p_upload = sub.add_parser("upload", help="Upload a photo/STL/gcode via presigned URL")
     p_upload.add_argument("id")
-    p_upload.add_argument("--kind", required=True, choices=["photo", "stl", "gcode", "bed", "render"])
+    p_upload.add_argument("--kind", required=True, choices=["photo", "stl", "gcode", "bed", "render", "preview", "thumb"])
     p_upload.add_argument("--file", required=True)
     p_upload.add_argument("--attach", action="store_true", default=True, help="Also PATCH the print record with the resulting key (default: on)")
     p_upload.set_defaults(func=cmd_upload)
