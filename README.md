@@ -79,6 +79,12 @@ python scripts/update_print.py create --title "..." --json-file payload.json
 # payload.json: {"category": "issue", "status": "monitoring", "description": "..."}
 ```
 
+As datas digitadas no script são no horário do computador; ele converte e o banco guarda sempre em UTC (`...Z`).
+
+O agente do Raspberry (`scripts/pi_agent.py`) e o `update_print.py` podem publicar a mesma impressão: a API
+junta as duas num registro só (janela de 20 min) e devolve o id dele. O agente fecha o registro sozinho, com
+duração, material e filamento.
+
 Título/descrição com acento: **sempre via `--json-file payload.json`**, nunca como argumento de
 linha de comando (ver nota no próprio `--help` do script).
 
