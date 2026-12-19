@@ -18,6 +18,8 @@ interface Props {
    * pointer interaction — for small in-card previews inside a scrollable
    * list, where drag-to-orbit would fight the page scroll. */
   interactive?: boolean;
+  /** Drag to spin, without zoom or hint (grid cards). */
+  rotatable?: boolean;
   /** Whether the model spins on its own. Default true; pass false and flip
    * it on hover (see TimelineEntry) so a page full of cards doesn't spin
    * all at once. */
@@ -25,7 +27,7 @@ interface Props {
   className?: string;
 }
 
-export function StlViewer({ url, interactive = true, autoRotate = true, className }: Props) {
+export function StlViewer({ url, interactive = true, rotatable = interactive, autoRotate = true, className }: Props) {
   return (
     <div className={`stl-viewer ${className ?? ""}`}>
       <Canvas camera={{ position: [60, 60, 60], fov: 40 }}>
@@ -36,7 +38,7 @@ export function StlViewer({ url, interactive = true, autoRotate = true, classNam
         <directionalLight position={[40, 60, 30]} intensity={1.1} />
         <directionalLight position={[-30, -20, -40]} intensity={0.3} />
         <Suspense fallback={null}>
-          <Bounds fit clip observe margin={1.3}>
+          <Bounds fit clip observe margin={1.55}>
             <Center>
               <Model url={url} />
             </Center>
@@ -48,7 +50,7 @@ export function StlViewer({ url, interactive = true, autoRotate = true, classNam
           autoRotateSpeed={1.2}
           enableZoom={interactive}
           enablePan={false}
-          enableRotate={interactive}
+          enableRotate={rotatable}
         />
       </Canvas>
       {interactive && <div className="stl-viewer-hint">arraste pra girar · scroll pra zoom</div>}

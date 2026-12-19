@@ -57,12 +57,28 @@ export function PrintDetail() {
   if (notFound) return <div className="empty-state">Impressão não encontrada.</div>;
   if (!print) return <div className="empty-state">Carregando…</div>;
 
-  const render = mediaUrl(print.renderKey);
+  const stlUrl = mediaUrl(print.previewKey ?? print.stlKey);
+  const render = stlUrl ? undefined : mediaUrl(print.renderKey);
   const bedPhoto = mediaUrl(print.bedPhotoKey);
   const photos = (print.photos ?? []).map((key) => mediaUrl(key)).filter(Boolean) as string[];
   const allPhotos = sampleMax([render, bedPhoto, ...photos].filter(Boolean) as string[], 6);
   const materialRef = materialRefFor(print.material);
-  const stlUrl = mediaUrl(print.stlKey);
+  const s = print.settings ?? {};
+  const details: [string, string | null | undefined | false | 0][] = [
+    ["Material", print.material],
+    ["Filamento", print.filamentGrams ? formatGrams(print.filamentGrams) : null],
+    ["Duração", print.durationSeconds ? formatDuration(print.durationSeconds) : null],
+    ["Medidas", print.dimensions],
+    ["Altura da camada", s.layerHeight && `${s.layerHeight.toLocaleString("pt-BR")} mm`],
+    ["Camadas", s.layers && String(s.layers)],
+    ["Bico", s.nozzle && `${s.nozzle} °C`],
+    ["Mesa", s.bed && `${s.bed} °C`],
+    ["Preenchimento", s.infill && `${s.infill}%`],
+    ["Paredes", s.walls && String(s.walls)],
+    ["Suporte", s.supports === undefined ? null : s.supports ? "Sim" : "Não"],
+    ["Data", formatDate(print.finishedAt ?? print.startedAt ?? print.createdAt)],
+    ["Impressora", print.printer],
+  ];
 
   return (
     <div>
@@ -94,33 +110,32 @@ export function PrintDetail() {
         </>
       )}
 
-      <div className="stat-grid">
-        <div className="stat-item">
-          <div className="label">Material</div>
-          <div className="value">{print.material || "—"}</div>
-        </div>
-        <div className="stat-item">
-          <div className="label">Filamento</div>
-          <div className="value">{formatGrams(print.filamentGrams)}</div>
-        </div>
-        <div className="stat-item">
-          <div className="label">Duração</div>
-          <div className="value">{formatDuration(print.durationSeconds)}</div>
-        </div>
-        <div className="stat-item">
-          <div className="label">Data</div>
-          <div className="value">{formatDate(print.finishedAt ?? print.startedAt ?? print.createdAt)}</div>
-        </div>
-        <div className="stat-item">
-          <div className="label">Impressora</div>
-          <div className="value">{print.printer || "—"}</div>
-        </div>
-        {print.dimensions && (
-          <div className="stat-item">
-            <div className="label">Medidas</div>
-            <div className="value">{print.dimensions}</div>
+      {allPhotos.length > 0 && (
+        <div style={{ marginTop: 32 }}>
+          <span className="eyebrow" style={{ display: "block", marginBottom: 12 }}>
+            fotos
+          </span>
+          <div className="detail-photos">
+            {allPhotos.map((src) => (
+              <img key={src} src={src} alt={print.title} loading="lazy" />
+            ))}
           </div>
-        )}
+        </div>
+      )}
+
+      <div style={{ marginTop: 32 }}>
+        <span className="eyebrow">material e configurações</span>
+        <div className="stat-grid">
+          {details.map(
+            ([label, value]) =>
+              !!value && (
+                <div className="stat-item" key={label}>
+                  <div className="label">{label}</div>
+                  <div className="value">{value}</div>
+                </div>
+              ),
+          )}
+        </div>
       </div>
 
       {(print.stlKey || print.gcodeKey) && (
@@ -137,19 +152,6 @@ export function PrintDetail() {
           </span>
           <div className="materials-grid" style={{ paddingBottom: 0, gridTemplateColumns: "minmax(240px, 320px)" }}>
             <MaterialCard material={materialRef} />
-          </div>
-        </div>
-      )}
-
-      {allPhotos.length > 0 && (
-        <div style={{ marginTop: 32 }}>
-          <span className="eyebrow" style={{ display: "block", marginBottom: 12 }}>
-            fotos
-          </span>
-          <div className="detail-photos">
-            {allPhotos.map((src) => (
-              <img key={src} src={src} alt={print.title} loading="lazy" />
-            ))}
           </div>
         </div>
       )}

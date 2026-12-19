@@ -11,6 +11,16 @@ export type PrintStatus =
 
 export type EntryCategory = "print" | "issue" | "maintenance";
 
+export interface PrintSettings {
+  layerHeight?: number;
+  layers?: number;
+  nozzle?: number;
+  bed?: number;
+  infill?: number;
+  walls?: number;
+  supports?: boolean;
+}
+
 export interface Print {
   id: string;
   title: string;
@@ -35,6 +45,9 @@ export interface Print {
   photos?: string[];
   bedPhotoKey?: string | null;
   renderKey?: string | null;
+  previewKey?: string | null;
+  thumbKey?: string | null;
+  settings?: PrintSettings;
   tags?: string[];
   createdAt: number;
   updatedAt: number;
