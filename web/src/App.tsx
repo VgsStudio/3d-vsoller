@@ -12,8 +12,7 @@ function App() {
         <span className="eyebrow">central de impressão · vsoller.com.br</span>
         <h1>3D · Vitor Soller</h1>
         <p className="lede">
-          Timeline pública das minhas impressões 3D — o que está imprimindo agora, o histórico completo, problemas de
-          hardware e manutenções. Só leitura, atualizado direto da impressora.
+          O que está na impressora agora e tudo o que já saiu dela.
         </p>
       </header>
 

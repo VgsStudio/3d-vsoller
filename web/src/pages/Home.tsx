@@ -4,24 +4,26 @@ import type { EntryCategory, Print } from "../types";
 import { AboutStrip } from "../components/AboutStrip";
 import { StatsStrip } from "../components/StatsStrip";
 import { TimelineEntry } from "../components/TimelineEntry";
+import { PrintCard } from "../components/PrintCard";
 import { MaterialsSection } from "../components/MaterialsSection";
 import { NowPrintingHero } from "../components/NowPrintingHero";
 
-type TabId = EntryCategory | "all" | "materials" | "about";
+type TabId = EntryCategory | "failed" | "materials" | "about";
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: "all", label: "Tudo" },
-  { id: "print", label: "🖨️ Impressão" },
-  { id: "issue", label: "⚠️ Problemas" },
-  { id: "maintenance", label: "🔨 Manutenção" },
-  { id: "materials", label: "🧵 Materiais" },
-  { id: "about", label: "👋 Sobre" },
+  { id: "print", label: "Peças" },
+  { id: "failed", label: "Não deram certo" },
+  { id: "issue", label: "Problemas" },
+  { id: "maintenance", label: "Manutenção" },
+  { id: "materials", label: "Materiais" },
+  { id: "about", label: "Sobre" },
 ];
 
 export function Home() {
   const [prints, setPrints] = useState<Print[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("print");
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -70,9 +72,17 @@ export function Home() {
     // Whatever's printing right now lives in the hero above, not the
     // timeline — it "graduates" into history once it's actually done.
     const rest = prints.filter((p) => p.status !== "printing");
-    if (tab === "all" || tab === "materials" || tab === "about") return rest;
-    return rest.filter((p) => (p.category ?? "print") === tab);
-  }, [prints, tab]);
+    const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const words = normalize(query).split(/\s+/).filter(Boolean);
+    return rest.filter((p) => {
+      const category = p.category ?? "print";
+      const failed = p.status === "failed" || p.status === "cancelled";
+      if (tab === "failed" ? category !== "print" || !failed : category !== tab || (tab === "print" && failed)) return false;
+      const text = normalize(`${p.title} ${p.description ?? ""} ${p.material ?? ""}`);
+      return words.every((w) => text.includes(w));
+    });
+  }, [prints, tab, query]);
+  const isGrid = tab === "print" || tab === "failed";
 
   return (
     <div>
@@ -82,6 +92,14 @@ export function Home() {
 
       {prints && <StatsStrip prints={prints} />}
 
+      <input
+        className="search"
+        type="search"
+        placeholder="Buscar peça, material…"
+        aria-label="Buscar impressões"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
       <div className="tabs">
         {TABS.map((t) => (
           <button key={t.id} className={`tab ${tab === t.id ? "active" : ""}`} onClick={() => setTab(t.id)}>
@@ -101,15 +119,19 @@ export function Home() {
           )}
           {!error && filtered && filtered.length > 0 && (
             <>
-              <div className="timeline">
-                {filtered.map((p, i) => (
-                  <TimelineEntry key={p.id} print={p} index={i} />
-                ))}
-              </div>
-              <div className="timeline-end">
-                <p>🎉 Parabéns, você chegou no final do histórico!</p>
-                <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>voltar pro início ↑</button>
-              </div>
+              {isGrid ? (
+                <div className="print-grid">
+                  {filtered.map((p) => (
+                    <PrintCard key={p.id} print={p} />
+                  ))}
+                </div>
+              ) : (
+                <div className="timeline">
+                  {filtered.map((p, i) => (
+                    <TimelineEntry key={p.id} print={p} index={i} />
+                  ))}
+                </div>
+              )}
             </>
           )}
         </>
