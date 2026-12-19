@@ -52,8 +52,47 @@ def _to_decimal(value):
     return value
 
 
+def _utc(value):
+    """Dates are stored as explicit UTC ("...Z"). Naive input is taken as UTC (what pi_agent sends)."""
+    if not isinstance(value, str) or not value:
+        return value
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+MERGE_WINDOW = 20 * 60  # seconds
+
+
+def _same_running_print(data: dict, now: int) -> dict | None:
+    """There is one printer, so a second "printing" entry created minutes after the first is the same job,
+    published both by pi_agent (bare title) and by update_print.py (nice title). Keep a single record."""
+    if data.get("status") != "printing" or data.get("category", "print") != "print" or data.get("hidden"):
+        return None
+    return next(
+        (
+            p
+            for p in list_prints()
+            if p.get("category", "print") == "print"
+            and p.get("status") in ("printing", "paused")
+            and now - int(p["createdAt"]) < MERGE_WINDOW
+        ),
+        None,
+    )
+
+
 def new_print(data: dict) -> dict:
     now = int(time.time())
+    running = _same_running_print(data, now)
+    if running:
+        if "description" not in data:  # pi_agent's bare entry: the existing one is already better
+            return running
+        keep = {k: v for k, v in data.items() if v not in (None, "", 0, []) and k not in ("startedAt", "status")}
+        return update_print(running["id"], keep)
     item = {
         "id": data.get("id") or str(uuid.uuid4())[:8],
         "title": data.get("title", "Sem titulo"),
@@ -64,8 +103,8 @@ def new_print(data: dict) -> dict:
         "material": data.get("material", ""),
         "filamentGrams": _to_decimal(data.get("filamentGrams", 0)),
         "printer": data.get("printer", "Ender 3 V3"),
-        "startedAt": data.get("startedAt"),
-        "finishedAt": data.get("finishedAt"),
+        "startedAt": _utc(data.get("startedAt")),
+        "finishedAt": _utc(data.get("finishedAt")),
         "durationSeconds": _to_decimal(data.get("durationSeconds")),
         "hidden": bool(data.get("hidden", False)),
         "stlKey": data.get("stlKey"),
@@ -87,7 +126,7 @@ def update_print(print_id: str, data: dict) -> dict | None:
     if existing is None:
         return None
 
-    updates = {k: v for k, v in data.items() if k in ALLOWED_FIELDS}
+    updates = {k: _utc(v) if k in ("startedAt", "finishedAt") else v for k, v in data.items() if k in ALLOWED_FIELDS}
     if not updates:
         return existing
 

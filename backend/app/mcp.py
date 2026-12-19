@@ -51,10 +51,10 @@ def print_status() -> str:
     if p.get("printTimeLeft") is not None:
         out += f" Faltam cerca de {_fmt(float(p['printTimeLeft']))}."
     elif started and 0 < pct < 100:
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime
 
         try:
-            elapsed = time.time() - datetime.fromisoformat(started).replace(tzinfo=timezone(timedelta(hours=-3))).timestamp()  # startedAt is naive BRT
+            elapsed = time.time() - datetime.fromisoformat(started).timestamp()  # stored with explicit UTC
             # ponytail: linear extrapolation from elapsed/progress; store real OctoPrint printTimeLeft if it drifts
             out += f" Faltam cerca de {_fmt(elapsed * (100 - pct) / pct)}."
         except ValueError:

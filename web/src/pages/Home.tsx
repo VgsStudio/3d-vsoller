@@ -25,21 +25,36 @@ export function Home() {
 
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
 
     async function load() {
+      clearTimeout(timer);
+      // Fast while something is printing, slow when idle, nothing at all in a background tab.
+      let next = 60000;
       try {
         const items = await fetchPrints();
-        if (!cancelled) setPrints(items);
+        if (items.some((p) => p.status === "printing" || p.status === "paused")) next = 5000;
+        if (!cancelled) {
+          setPrints(items);
+          setError(null);
+        }
       } catch {
         if (!cancelled) setError("Não deu pra carregar o histórico agora.");
       }
+      clearTimeout(timer); // two loads can overlap when the tab comes back mid-request
+      if (!cancelled && !document.hidden) timer = setTimeout(load, next);
     }
 
+    const onVisible = () => {
+      if (document.hidden) clearTimeout(timer);
+      else load();
+    };
     load();
-    const interval = setInterval(load, 5000);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
-      clearInterval(interval);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 

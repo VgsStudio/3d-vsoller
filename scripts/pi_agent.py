@@ -150,6 +150,20 @@ def clean_title(filename):
     return name.title() or "Impressao"
 
 
+def material_of(filename):
+    name = (filename or "").lower()
+    return "PETG" if "petg" in name else "PLA" if "pla" in name else ""
+
+
+def filament_grams(job, filename):
+    """Weight from OctoPrint's gcode analysis (1.75mm filament). None when the file wasn't analysed."""
+    length_mm = (((job.get("job") or {}).get("filament") or {}).get("tool0") or {}).get("length")
+    if not length_mm:
+        return None
+    density = 1.27 if material_of(filename) == "PETG" else 1.24  # g/cm3
+    return round(length_mm * 3.14159 * 0.875**2 / 1000 * density, 1)
+
+
 def find_existing_printing_entry():
     # Adopt a "printing" entry if one exists — but also fall back to a
     # freshly-created "queued" one (created in the last 5 minutes). There's
@@ -191,7 +205,7 @@ def upload_photo(site_id):
 
 
 def now_iso():
-    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 _last_beat = 0
@@ -259,7 +273,7 @@ def tick(state):
                 created = site_request(
                     "POST",
                     "/prints",
-                    {"title": clean_title(job_name), "status": "printing", "startedAt": now_iso()},
+                    {"title": clean_title(job_name), "status": "printing", "startedAt": now_iso(), "material": material_of(job_name)},
                 )
                 site_id = created["id"]
                 log(f"created new entry {site_id} for {job_name}")
@@ -311,6 +325,9 @@ def tick(state):
                 payload["durationSeconds"] = int(print_time)
             if end_status == "completed":
                 payload["progressPercent"] = 100
+                grams = filament_grams(job, job_name)
+                if grams:
+                    payload["filamentGrams"] = grams
             site_request("PATCH", f"/prints/{state['site_id']}", payload)
             log(f"print ended ({end_status}): {state['site_id']}")
             state.update({"site_id": None, "job_name": None, "last_photo": 0})

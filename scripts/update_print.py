@@ -38,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from datetime import datetime, timezone
 
 API_BASE = os.environ.get("VSOLLER_3D_API_BASE", "https://api.3d.vsoller.com.br")
 
@@ -81,6 +82,14 @@ def _request(method: str, path: str, api_key: str, payload: dict | None = None):
             os.unlink(body_path)
 
 
+def _dates_to_utc(payload: dict) -> dict:
+    """Dates typed here are this computer's local time; the API stores UTC."""
+    for field in ("startedAt", "finishedAt"):
+        if payload.get(field):
+            payload[field] = datetime.fromisoformat(payload[field]).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return payload
+
+
 def _load_json_file(path: str | None) -> dict:
     if not path:
         return {}
@@ -105,7 +114,7 @@ def cmd_create(args):
     if args.id:
         payload["id"] = args.id
     payload.update(_load_json_file(args.json_file))
-    result = _request("POST", "/prints", api_key, payload)
+    result = _request("POST", "/prints", api_key, _dates_to_utc(payload))
     print(json.dumps(result, indent=2, ensure_ascii=True))
 
 
@@ -137,7 +146,7 @@ def cmd_update(args):
     payload.update(_load_json_file(args.json_file))
     if not payload:
         sys.exit("Nothing to update — pass at least one field.")
-    result = _request("PATCH", f"/prints/{args.id}", api_key, payload)
+    result = _request("PATCH", f"/prints/{args.id}", api_key, _dates_to_utc(payload))
     print(json.dumps(result, indent=2, ensure_ascii=True))
 
 

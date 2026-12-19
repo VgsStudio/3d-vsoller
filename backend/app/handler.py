@@ -60,6 +60,8 @@ def _parse_body(event) -> dict:
 
 def handle_list():
     items = store.list_prints(include_hidden=False)
+    for item in items:  # a long print has hundreds of snapshots; the list only needs the latest (full set: GET /prints/{id})
+        item["photos"] = (item.get("photos") or [])[-1:]
     return response(200, {"items": items})
 
 
