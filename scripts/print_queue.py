@@ -4,6 +4,8 @@ api.3d.vsoller.com.br: outbound HTTPS only, nothing at home is reachable from th
 
 ready                 -> download gcode + model, check md5, light on, photo of the bed -> awaiting_confirmation
 confirmed             -> (the API only accepts this for a recent photo) plug on, wait for the printer, print -> started
+heat_requested        -> plug on, nozzle hot so the person can load the filament -> heated -> confirmed as above.
+                         Without a confirmation in 15 min the nozzle is turned off again.
 Never starts anything without `confirmed`, never touches a running print, never cuts the power.
 
 ~/.vsoller3d_agent.env (chmod 600), besides what pi_agent.py uses:
@@ -14,6 +16,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +33,8 @@ OCTO = "http://127.0.0.1:5000"  # straight to OctoPrint, haproxy adds load on th
 WEBCAM = "http://127.0.0.1/webcam/?action=snapshot"
 POLL = 20
 READY_TIMEOUT = 240
+HEAT_MAX_AGE = 15 * 60
+MAX_NOZZLE = 250
 BUSY = ("Printing", "Paus", "Resuming", "Starting", "Finishing", "Cancelling")
 
 env = {}
@@ -174,6 +179,60 @@ def start(job):
     log(f"{job['id']} printing {job['gcodeName']}")
 
 
+def heat_file():
+    return os.path.join(STAGE, "heating.json")  # on disk: a restarted process still knows it must cool the nozzle
+
+
+def cool():
+    """Heater off unless something is printing. The marker only goes away once OctoPrint took the command."""
+    state = printer_state()
+    if state == "Operational":
+        octo("/api/printer/command", "POST", {"commands": ["M104 S0", "M140 S0"]})
+        log("nozzle off")
+    elif not state.startswith(BUSY):
+        return  # USB dropped or still connecting, the nozzle may still be hot: try again on the next tick
+    os.remove(heat_file())
+
+
+def heat_watchdog():
+    """Runs before any call to the site, so it works with the internet down."""
+    if not os.path.isfile(heat_file()):
+        return None
+    with open(heat_file()) as f:
+        mark = json.load(f)
+    if not 0 <= time.time() - mark["at"] <= HEAT_MAX_AGE:
+        cool()
+    return mark["job"]
+
+
+def load_temperature(job):
+    with open(os.path.join(job_dir(job), job["gcodeName"]), errors="replace") as f:
+        for line in f:
+            m = re.match(r"M10[49] .*?S(\d+)", line)
+            if m and int(m[1]):
+                if int(m[1]) > MAX_NOZZLE:
+                    raise JobError(f"temperatura do bico alta demais ({m[1]} °C)")
+                return int(m[1])
+    raise JobError("não achei a temperatura do bico no arquivo")
+
+
+def heat(job):
+    site(f"/jobs/{job['id']}", "PATCH", {"status": "heating"})
+    target = load_temperature(job)
+    webhook("HA_WEBHOOK_POWER")
+    wait_ready()
+    with open(heat_file(), "w") as f:
+        json.dump({"job": job["id"], "at": time.time()}, f)
+    octo("/api/printer/command", "POST", {"commands": [f"M104 S{target}"]})
+    deadline = time.time() + READY_TIMEOUT
+    while (octo("/api/printer")["temperature"]["tool0"]["actual"] or 0) < target - 3:
+        if time.time() > deadline:
+            raise JobError("o bico não chegou à temperatura")
+        time.sleep(5)
+    site(f"/jobs/{job['id']}", "PATCH", {"status": "heated"})
+    log(f"{job['id']} nozzle at {target}, waiting for the filament")
+
+
 def fail(job, message):
     log(f"{job['id']} failed: {message}")
     site(f"/jobs/{job['id']}", "PATCH", {"status": "failed", "error": message})
@@ -196,30 +255,40 @@ def clean_stage(active_ids):
 
 
 def tick(first=False):
+    heated = heat_watchdog()
     jobs = site("/jobs?active=1")["items"]
+    if heated and os.path.isfile(heat_file()):
+        if next((j["status"] for j in jobs if j["id"] == heated), None) not in ("heated", "confirmed"):
+            cool()  # cancelled, failed, or this process died while heating
+    if not os.path.isfile(heat_file()):
+        for j in jobs:
+            if j["status"] in ("heating", "heated"):  # timed out: back to a fresh photo
+                site(f"/jobs/{j['id']}", "PATCH", {"status": "ready"})
+                j["status"] = "ready"
     clean_stage({j["id"] for j in jobs})
     if first:
         for j in jobs:
             if j["status"] == "starting":
                 recover(j)
-    todo = [j for j in jobs if j["status"] in ("ready", "confirmed")]
+    todo = [j for j in jobs if j["status"] in ("ready", "heat_requested", "confirmed")]
     if not todo:
         return
     if printer_state().startswith(BUSY):
         for j in todo:
-            if j["status"] == "confirmed":
+            if j["status"] != "ready":
                 fail(j, "a impressora já está imprimindo outra peça")
         return
-    # one at a time, confirmed first
-    job = site(f"/jobs/{min(todo, key=lambda j: j['status'] != 'confirmed')['id']}")
+    # one at a time, what the person is waiting for first
+    order = ("confirmed", "heat_requested", "ready")
+    job = site(f"/jobs/{min(todo, key=lambda j: order.index(j['status']))['id']}")
     try:
-        (start if job["status"] == "confirmed" else prepare)(job)
+        {"confirmed": start, "heat_requested": heat, "ready": prepare}[job["status"]](job)
     except JobError as exc:
         fail(job, str(exc))
     except urllib.error.HTTPError as exc:
         fail(job, f"erro HTTP {exc.code} em {urllib.parse.urlsplit(exc.url).path}")
     except Exception as exc:
-        if job["status"] != "confirmed":  # network hiccup while preparing: stays `ready`, next tick retries
+        if job["status"] == "ready":  # network hiccup while preparing: stays `ready`, next tick retries
             raise
         log(traceback.format_exc())
         fail(job, f"falha ao iniciar ({type(exc).__name__})")

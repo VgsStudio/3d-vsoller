@@ -19,7 +19,7 @@ import print_queue as pq  # noqa: E402
 import sincronizar_pasta as sp  # noqa: E402
 
 files, calls = {}, []
-octo = {"state": "Offline", "file": None, "plug_works": True}
+octo = {"state": "Offline", "file": None, "plug_works": True, "nozzle": 25}
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -43,6 +43,13 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 octo["state"] = "Operational"
         elif url.path == "/api/job":
             out = json.dumps({"state": octo["state"], "job": {"file": {"name": octo["file"]}}}).encode()
+        elif url.path == "/api/printer":
+            out = json.dumps({"temperature": {"tool0": {"actual": octo["nozzle"]}}}).encode()
+        elif url.path == "/api/printer/command":
+            for c in json.loads(body)["commands"]:
+                if c.startswith("M104"):
+                    octo["nozzle"] = int(c.split("S")[1])
+                    calls.append(c)
         elif url.path == "/api/files/local":
             code = 201
             calls.append("upload")
@@ -142,6 +149,70 @@ j4 = fila("enviar", gcode, model, "--titulo", "D")
 files[f"jobs/{j4}/Peca_PLA.gcode.gz"] = files[f"jobs/{j4}/peca.stl.gz"]
 pq.tick()
 assert status(j4) == "failed"
+
+# filament outside the printer: heat to load, then print only after the confirmation
+def heated():
+    octo.update(state="Offline", plug_works=True, nozzle=25)
+    j, k = new()
+    calls.clear()
+    fila("aquecer", j)
+    pq.tick()
+    assert status(j) == "heated" and calls == ["/hook/power", "M104 S215"], (status(j), calls)
+    pq.tick()
+    assert status(j) == "heated" and octo["nozzle"] == 215 and "print" not in calls
+    return j, k
+
+
+j, key = heated()
+fila("confirmar", j, key)
+pq.tick()
+assert status(j) == "started" and calls[-1] == "print"
+pq.tick()
+assert not os.path.isfile(pq.heat_file()) and octo["nozzle"] == 215  # never cools a running print
+
+j, key = heated()
+fila("cancelar", j)
+pq.tick()
+assert octo["nozzle"] == 0 and not os.path.isfile(pq.heat_file())
+
+
+def expire():
+    with open(pq.heat_file(), "w") as f:
+        json.dump({"job": j, "at": pq.time.time() - pq.HEAT_MAX_AGE - 1}, f)
+
+
+# forgotten: the nozzle goes off even with the site unreachable
+j, key = heated()
+expire()
+real_site, pq.site = pq.site, None
+try:
+    pq.tick()
+except TypeError:
+    pass
+pq.site = real_site
+assert octo["nozzle"] == 0
+pq.tick()
+assert status(j) == "awaiting_confirmation" and "print" not in calls  # new photo, new confirmation
+fila("confirmar", j, key, ok=False)
+fila("cancelar", j)
+
+# USB drops while hot: keeps trying until the printer answers
+j, key = heated()
+fila("cancelar", j)
+octo["state"] = "Offline"
+pq.tick()
+assert octo["nozzle"] == 215 and os.path.isfile(pq.heat_file())
+octo["state"] = "Operational"
+pq.tick()
+assert octo["nozzle"] == 0 and not os.path.isfile(pq.heat_file())
+
+# process died while heating
+j, key = heated()
+test_jobs.table.rows[j]["status"] = "heating"
+pq.tick(first=True)
+assert octo["nozzle"] == 0 and status(j) == "awaiting_confirmation"
+fila("cancelar", j)
+octo["state"] = "Operational"
 
 # PC sync: inside the root, once, never overwriting
 sp.API, os.environ["VSOLLER_3D_API_KEY"] = base, "k"

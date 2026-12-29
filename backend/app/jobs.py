@@ -22,7 +22,11 @@ CONFIRM_MAX_AGE = 10 * 60  # a Pi that was offline must not start an old confirm
 FLOW = {
     "uploading": {"ready", "cancelled", "failed"},
     "ready": {"awaiting_confirmation", "cancelled", "failed"},
-    "awaiting_confirmation": {"confirmed", "ready", "cancelled", "failed"},  # back to ready = take a new photo
+    # back to ready = take a new photo; heat_requested = hot nozzle to load the filament before printing
+    "awaiting_confirmation": {"confirmed", "heat_requested", "ready", "cancelled", "failed"},
+    "heat_requested": {"heating", "ready", "cancelled", "failed"},
+    "heating": {"heated", "ready", "cancelled", "failed"},
+    "heated": {"confirmed", "ready", "cancelled", "failed"},
     "confirmed": {"starting", "ready", "cancelled", "failed"},
     "starting": {"started", "failed"},
     "started": set(),
@@ -65,7 +69,7 @@ def create(data):
     item = {
         "id": job_id, "category": "job", "hidden": True, "status": "uploading", "createdAt": now, "updatedAt": now,
         "title": str(data["title"]), "description": str(data.get("description") or ""),
-        "material": str(data.get("material") or ""), "folder": str(data.get("folder") or ""),
+        "material": str(data.get("material") or ""), "color": str(data.get("color") or ""), "folder": str(data.get("folder") or ""),
         "gcodeName": gcode, "modelName": model, "gcodeMd5": data["gcodeMd5"], "modelMd5": data["modelMd5"],
         "gcodeKey": f"jobs/{job_id}/{gcode}.gz", "modelKey": f"jobs/{job_id}/{model}.gz",
         "estimatedSeconds": int(data.get("estimatedSeconds") or 0),
@@ -127,6 +131,10 @@ def update(job_id, data):
             if now - int(item.get("photoAt") or 0) > PHOTO_MAX_AGE:
                 raise Invalid("photo is too old, ask for a new one")
             changes["confirmedAt"] = now
+        elif target == "heat_requested":
+            changes["heatRequestedAt"] = now
+        elif target == "heating" and now - int(item.get("heatRequestedAt") or 0) > CONFIRM_MAX_AGE:
+            raise Invalid("heat request expired")
         elif target == "starting" and now - int(item.get("confirmedAt") or 0) > CONFIRM_MAX_AGE:
             raise Invalid("confirmation expired")
     if not changes:

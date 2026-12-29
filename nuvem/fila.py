@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Fila de impressão (API privada do site 3D).
 
-    fila.py enviar peca.gcode peca.stl --titulo "Suporte" --material PLA --pasta GADGETS/Suporte
+    fila.py enviar peca.gcode peca.stl --titulo "Suporte" --material PLA --cor branco --pasta GADGETS/Suporte
     fila.py ver [job-id]            estado; sem id, lista os pedidos
     fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o bedKey dela
     fila.py nova-foto job-id        pede outra foto
+    fila.py aquecer job-id          SÓ se a pessoa pedir: liga e aquece o bico para carregar o filamento (até 15 min)
     fila.py confirmar job-id bedKey SÓ depois de a pessoa ver essa foto e mandar imprimir
     fila.py cancelar job-id
 
@@ -44,12 +45,14 @@ def main():
     p.add_argument("--titulo", required=True)
     p.add_argument("--descricao", default="")
     p.add_argument("--material", default="PLA")
+    p.add_argument("--cor", default="", help="cor do filamento que a pessoa deve colocar")
     p.add_argument("--pasta", default="", help="onde guardar na pasta 3D do PC, ex.: GADGETS/Suporte")
     sub.add_parser("ver").add_argument("id", nargs="?")
     p = sub.add_parser("foto")
     p.add_argument("id")
     p.add_argument("saida")
     sub.add_parser("nova-foto").add_argument("id")
+    sub.add_parser("aquecer").add_argument("id")
     p = sub.add_parser("confirmar")
     p.add_argument("id")
     p.add_argument("bedKey")
@@ -59,7 +62,7 @@ def main():
     if a.cmd == "enviar":
         facts, raw = check(a.gcode), {k: open(getattr(a, k), "rb").read() for k in ("gcode", "modelo")}
         job = api("/jobs", "POST", {
-            "title": a.titulo, "description": a.descricao, "material": a.material, "folder": a.pasta,
+            "title": a.titulo, "description": a.descricao, "material": a.material, "color": a.cor, "folder": a.pasta,
             "gcodeName": os.path.basename(a.gcode), "modelName": os.path.basename(a.modelo),
             "gcodeMd5": hashlib.md5(raw["gcode"]).hexdigest(), "modelMd5": hashlib.md5(raw["modelo"]).hexdigest(),
             "estimatedSeconds": facts["segundos"], "filamentGrams": grams(facts, a.material)})
@@ -82,7 +85,7 @@ def main():
             f.write(r.read())
         print(j["bedKey"])
     else:
-        body = {"nova-foto": {"status": "ready"}, "cancelar": {"status": "cancelled"},
+        body = {"nova-foto": {"status": "ready"}, "aquecer": {"status": "heat_requested"}, "cancelar": {"status": "cancelled"},
                 "confirmar": {"status": "confirmed", "bedKey": getattr(a, "bedKey", None)}}[a.cmd]
         print(api(f"/jobs/{a.id}", "PATCH", body)["status"])
 
