@@ -12,22 +12,8 @@ const LABELS: Record<PrintStatus, string> = {
   resolved: "Resolvido",
 };
 
-const DOT_CLASS: Record<PrintStatus, string> = {
-  queued: "queued",
-  printing: "printing",
-  paused: "paused",
-  completed: "completed",
-  failed: "failed",
-  cancelled: "cancelled",
-  open: "failed",
-  monitoring: "paused",
-  resolved: "completed",
-};
+const BAD = ["failed", "cancelled", "open"];
 
 export function StatusBadge({ status }: { status: PrintStatus }) {
-  return <span className={`badge badge-${DOT_CLASS[status] ?? "queued"}`}>{LABELS[status] ?? status}</span>;
-}
-
-export function dotClassFor(status: PrintStatus): string {
-  return DOT_CLASS[status] ?? "queued";
+  return <span className={BAD.includes(status) ? "badge bad" : "badge"}>{LABELS[status] ?? status}</span>;
 }

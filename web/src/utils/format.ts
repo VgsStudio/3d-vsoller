@@ -2,8 +2,8 @@ export function formatDuration(seconds?: number | null): string {
   if (!seconds) return "—";
   const h = Math.floor(seconds / 3600);
   const m = Math.round((seconds % 3600) / 60);
-  if (h === 0) return `${m}min`;
-  return `${h}h${m.toString().padStart(2, "0")}min`;
+  if (h === 0) return `${m} min`;
+  return `${h} h ${m.toString().padStart(2, "0")}`;
 }
 
 export function formatDate(value?: string | number | null): string {
@@ -15,5 +15,17 @@ export function formatDate(value?: string | number | null): string {
 
 export function formatGrams(grams?: number | null): string {
   if (!grams) return "—";
-  return `${grams}g`;
+  return `${grams.toLocaleString("pt-BR")} g`;
+}
+
+/** Color and material have their own place on screen, so drop them from file-name titles. */
+export function cleanTitle(title: string): string {
+  const cleaned = title
+    .replace(/\(?\b(pla|petg)\b(\s+(branco|preto|cinza|vermelho|amarelo))?\)?/gi, "")
+    .replace(/(\d)Mm\b/g, "$1mm")
+    .replace(/\bEsp32\b/g, "ESP32")
+    .replace(/\s+/g, " ")
+    .replace(/[\s-]+$/, "")
+    .trim();
+  return cleaned || title;
 }

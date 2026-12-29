@@ -1,31 +1,41 @@
-import { Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { PrintsProvider } from "./api/usePrints";
+import { Tints } from "./components/Model";
+import { Filaments } from "./pages/Filaments";
 import { Home } from "./pages/Home";
 import { PrintDetail } from "./pages/PrintDetail";
+import { Workshop } from "./pages/Workshop";
 
 function App() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0); // newer Chrome returns a promise here, which must not reach React
+  }, [pathname]);
+
   return (
-    <>
-      <div className="bg-glow" aria-hidden />
-      <div className="bg-grid" aria-hidden />
-      <div className="container">
-      <header className="site-header">
-        <span className="eyebrow">central de impressão · vsoller.com.br</span>
-        <h1>3D · Vitor Soller</h1>
-        <p className="lede">
-          O que está na impressora agora e tudo o que já saiu dela.
-        </p>
+    <PrintsProvider>
+      <Tints />
+      <header>
+        <NavLink to="/" className="brand">Vitor Soller 3D</NavLink>
+        <nav>
+          <NavLink to="/" end>Peças</NavLink>
+          <NavLink to="/filamentos">Filamentos</NavLink>
+          <NavLink to="/impressora">Impressora</NavLink>
+        </nav>
       </header>
-
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/impressoes/:id" element={<PrintDetail />} />
-      </Routes>
-
-      <footer className="site-footer">
+      <main>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/filamentos" element={<Filaments />} />
+          <Route path="/impressora" element={<Workshop />} />
+          <Route path="/impressoes/:id" element={<PrintDetail />} />
+        </Routes>
+      </main>
+      <footer>
         <a href="https://vsoller.com.br">vsoller.com.br</a>
       </footer>
-      </div>
-    </>
+    </PrintsProvider>
   );
 }
 

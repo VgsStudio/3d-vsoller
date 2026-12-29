@@ -29,6 +29,7 @@ export interface Print {
   status: PrintStatus;
   progressPercent?: number;
   material?: string;
+  filamentId?: string | null;
   dimensions?: string;
   filamentGrams?: number;
   printer?: string;
