@@ -21,8 +21,8 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 chmod 600 "$ENV_FILE" "$AGENT_DIR"/*.py
 
-# keeps every cron line that is not ours
-CRON="$(crontab -l 2>/dev/null | grep -v "vsoller3d\|pi_agent.py" || true)"
+# drops only the lines that start our scripts; others (like the one that trims vsoller3d_agent.log) stay
+CRON="$(crontab -l 2>/dev/null | grep -v "python3 $AGENT_DIR/\(pi_agent\|print_queue\)\.py" || true)"
 
 # script name | pid file | log file
 for SPEC in "pi_agent.py|.vsoller3d_agent.pid|vsoller3d_agent.log" "print_queue.py|.vsoller3d_queue.pid|vsoller3d_queue.log"; do
@@ -33,9 +33,8 @@ for SPEC in "pi_agent.py|.vsoller3d_agent.pid|vsoller3d_agent.log" "print_queue.
 @reboot sleep 20 && cd $AGENT_DIR && $RUN
 * * * * * kill -0 \$(cat $PIDFILE 2>/dev/null) 2>/dev/null || (cd $AGENT_DIR && $RUN)"
   # restart, so a new version of the script takes effect
-  if [ -f "$PIDFILE" ] && grep -q "$SCRIPT" "/proc/$(cat "$PIDFILE")/cmdline" 2>/dev/null; then
-    kill "$(cat "$PIDFILE")"
-  fi
+  # (by command line: the pid file may hold the cron wrapper shell, and killing only that leaves the script running)
+  pkill -f "^python3 $AGENT_DIR/$SCRIPT" || true
   nohup python3 "$AGENT_DIR/$SCRIPT" >> "$HOME/$LOG" 2>&1 &
   echo $! > "$PIDFILE"
 done

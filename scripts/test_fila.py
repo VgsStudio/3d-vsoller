@@ -151,7 +151,7 @@ with open(root + "/GADGETS/Peça/files/peca.stl", "w") as f:
     f.write("mine")
 sp.sync(root)
 sp.sync(root)
-got = sorted(os.path.relpath(os.path.join(d, n), root) for d, _, ns in os.walk(root) for n in ns)
+got = sorted(os.path.relpath(os.path.join(d, n), root).replace(os.sep, "/") for d, _, ns in os.walk(root) for n in ns)
 assert len(got) == 3 and open(root + "/GADGETS/Peça/files/peca.stl").read() == "mine", got
 assert re.search(r"peca_[0-9a-f]{6}\.stl", " ".join(got)) and "GADGETS/Peça/gcode/Peca_PLA.gcode" in got
 print("fila ok")
