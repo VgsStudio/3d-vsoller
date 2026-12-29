@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Runs ON the Raspberry Pi next to pi_agent.py (stdlib only). Pulls print jobs from the private queue of
+api.3d.vsoller.com.br: outbound HTTPS only, nothing at home is reachable from the internet.
+
+ready                 -> download gcode + model, check md5, light on, photo of the bed -> awaiting_confirmation
+confirmed             -> (the API only accepts this for a recent photo) plug on, wait for the printer, print -> started
+Never starts anything without `confirmed`, never touches a running print, never cuts the power.
+
+~/.vsoller3d_agent.env (chmod 600), besides what pi_agent.py uses:
+    HA_WEBHOOK_LIGHT=http://192.168.15.20:8123/api/webhook/...   lights the bed for the photo
+    HA_WEBHOOK_POWER=http://192.168.15.20:8123/api/webhook/...   turns the printer plug on
+"""
+import gzip
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ENV_FILE = os.path.expanduser("~/.vsoller3d_agent.env")
+STAGE = os.path.expanduser("~/print_queue")
+UPLOADS = os.path.expanduser("~/.octoprint/uploads")
+OCTO = "http://127.0.0.1:5000"  # straight to OctoPrint, haproxy adds load on the Pi Zero
+WEBCAM = "http://127.0.0.1/webcam/?action=snapshot"
+POLL = 20
+READY_TIMEOUT = 240
+BUSY = ("Printing", "Paus", "Resuming", "Starting", "Finishing", "Cancelling")
+
+env = {}
+
+
+def load_env():
+    with open(ENV_FILE) as f:
+        for line in f:
+            key, sep, value = line.strip().partition("=")
+            if sep and not key.startswith("#"):
+                env[key.strip()] = value.strip()
+    missing = [k for k in ("OCTOPRINT_API_KEY", "VSOLLER_3D_API_KEY", "HA_WEBHOOK_LIGHT", "HA_WEBHOOK_POWER") if not env.get(k)]
+    if missing:
+        sys.exit(f"missing in {ENV_FILE}: {', '.join(missing)}")
+
+
+def log(msg):
+    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}", flush=True)
+
+
+def call(url, headers, method="GET", payload=None, timeout=20):
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={**headers, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = resp.read()
+    return json.loads(body) if body else None
+
+
+def site(path, method="GET", payload=None):
+    base = env.get("VSOLLER_3D_API_BASE", "https://api.3d.vsoller.com.br")
+    return call(base + path, {"x-api-key": env["VSOLLER_3D_API_KEY"]}, method, payload)
+
+
+def octo(path, method="GET", payload=None, timeout=30):
+    return call(OCTO + path, {"X-Api-Key": env["OCTOPRINT_API_KEY"]}, method, payload, timeout)
+
+
+def webhook(name):
+    with urllib.request.urlopen(urllib.request.Request(env[name], data=b"", method="POST"), timeout=15):
+        pass
+
+
+def printer_state():
+    return octo("/api/job").get("state") or "Offline"
+
+
+class JobError(Exception):
+    """Message is shown to the person who asked for the print."""
+
+
+def fetch(url, dest, md5):
+    """Download .gz, gunzip while hashing. Leaves nothing behind when the content is not the expected one."""
+    if os.path.isfile(dest):
+        h = hashlib.md5()
+        with open(dest, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 18), b""):
+                h.update(chunk)
+        if h.hexdigest() == md5:
+            return
+    part, h = dest + ".part", hashlib.md5()
+    with urllib.request.urlopen(url, timeout=60) as resp, gzip.GzipFile(fileobj=resp) as src, open(part, "wb") as out:
+        for chunk in iter(lambda: src.read(1 << 18), b""):
+            h.update(chunk)
+            out.write(chunk)
+    if h.hexdigest() != md5:
+        os.remove(part)
+        raise JobError("o arquivo chegou diferente no Raspberry")
+    os.replace(part, dest)
+
+
+def job_dir(job):
+    return os.path.join(STAGE, job["id"])
+
+
+def prepare(job):
+    os.makedirs(job_dir(job), exist_ok=True)
+    fetch(job["gcodeUrl"], os.path.join(job_dir(job), job["gcodeName"]), job["gcodeMd5"])
+    fetch(job["modelUrl"], os.path.join(job_dir(job), job["modelName"]), job["modelMd5"])
+    webhook("HA_WEBHOOK_LIGHT")
+    time.sleep(6)  # lamp on + camera exposure
+    with urllib.request.urlopen(WEBCAM, timeout=20) as resp:
+        photo = resp.read()
+    if len(photo) < 1000:
+        raise JobError("a câmera da impressora não mandou imagem")
+    up = site(f"/jobs/{job['id']}/bed-upload", "POST", {})
+    put = urllib.request.Request(up["uploadUrl"], data=photo, method="PUT", headers={"Content-Type": "image/jpeg"})
+    with urllib.request.urlopen(put, timeout=60):
+        pass
+    site(f"/jobs/{job['id']}", "PATCH", {"status": "awaiting_confirmation", "bedKey": up["key"]})
+    log(f"{job['id']} photo sent, waiting for confirmation")
+
+
+def wait_ready():
+    deadline = time.time() + READY_TIMEOUT
+    while time.time() < deadline:
+        try:
+            state = printer_state()
+            if state == "Operational":
+                return
+            if state.startswith(BUSY):
+                raise JobError(f"a impressora ficou ocupada ({state})")
+        except (urllib.error.URLError, OSError):
+            pass
+        time.sleep(5)
+    raise JobError("a impressora não ligou ou não conectou ao OctoPrint")
+
+
+def upload_to_octoprint(job):
+    """curl streams the multipart body; building it in Python would hold the gcode in the Pi Zero's memory."""
+    path = os.path.join(job_dir(job), job["gcodeName"])
+    # the key goes through stdin so it never shows in the process list
+    cfg = f'header = "X-Api-Key: {env["OCTOPRINT_API_KEY"]}"\n'
+    run = subprocess.run(
+        ["curl", "-s", "-m", "600", "-K", "-", "-o", "/dev/null", "-w", "%{http_code}", "-F", f"file=@{path}",
+         "-F", "print=false", OCTO + "/api/files/local"], input=cfg, capture_output=True, text=True)
+    if run.stdout.strip() != "201":
+        raise JobError(f"o OctoPrint recusou o arquivo (HTTP {run.stdout.strip() or run.returncode})")
+
+
+def start(job):
+    # claims the job first: if this process dies midway the job is never started twice
+    site(f"/jobs/{job['id']}", "PATCH", {"status": "starting"})
+    base = os.path.splitext(job["gcodeName"])[0]
+    shutil.copyfile(os.path.join(job_dir(job), job["modelName"]),
+                    os.path.join(UPLOADS, base + os.path.splitext(job["modelName"])[1].lower()))
+    upload_to_octoprint(job)
+    webhook("HA_WEBHOOK_POWER")
+    wait_ready()
+    entry = site("/prints", "POST", {"title": job["title"], "description": job.get("description") or "",
+                                     "material": job.get("material") or "", "status": "queued"})
+    try:
+        octo("/api/files/local/" + urllib.parse.quote(job["gcodeName"]), "POST", {"command": "select", "print": True}, 60)
+        deadline = time.time() + 90
+        while not printer_state().startswith(BUSY):
+            if time.time() > deadline:
+                raise JobError("o OctoPrint aceitou o arquivo, mas a impressão não começou")
+            time.sleep(3)
+    except Exception:
+        site(f"/prints/{entry['id']}", "PATCH", {"hidden": True, "status": "cancelled"})
+        raise
+    site(f"/jobs/{job['id']}", "PATCH", {"status": "started", "printId": entry["id"]})
+    log(f"{job['id']} printing {job['gcodeName']}")
+
+
+def fail(job, message):
+    log(f"{job['id']} failed: {message}")
+    site(f"/jobs/{job['id']}", "PATCH", {"status": "failed", "error": message})
+
+
+def recover(job):
+    """A job left in `starting` means this process died midway. Report what the printer is really doing."""
+    current = octo("/api/job")
+    name = ((current.get("job") or {}).get("file") or {}).get("name")
+    if name == job["gcodeName"] and (current.get("state") or "").startswith(BUSY):
+        site(f"/jobs/{job['id']}", "PATCH", {"status": "started"})
+    else:
+        fail(job, "o Raspberry reiniciou no meio do início; peça de novo")
+
+
+def clean_stage(active_ids):
+    for name in os.listdir(STAGE):
+        if name.startswith("job-") and name not in active_ids:
+            shutil.rmtree(os.path.join(STAGE, name), ignore_errors=True)
+
+
+def tick(first=False):
+    jobs = site("/jobs?active=1")["items"]
+    clean_stage({j["id"] for j in jobs})
+    if first:
+        for j in jobs:
+            if j["status"] == "starting":
+                recover(j)
+    todo = [j for j in jobs if j["status"] in ("ready", "confirmed")]
+    if not todo:
+        return
+    if printer_state().startswith(BUSY):
+        for j in todo:
+            if j["status"] == "confirmed":
+                fail(j, "a impressora já está imprimindo outra peça")
+        return
+    # one at a time, confirmed first
+    job = site(f"/jobs/{min(todo, key=lambda j: j['status'] != 'confirmed')['id']}")
+    try:
+        (start if job["status"] == "confirmed" else prepare)(job)
+    except JobError as exc:
+        fail(job, str(exc))
+    except urllib.error.HTTPError as exc:
+        fail(job, f"erro HTTP {exc.code} em {urllib.parse.urlsplit(exc.url).path}")
+    except Exception as exc:
+        if job["status"] != "confirmed":  # network hiccup while preparing: stays `ready`, next tick retries
+            raise
+        log(traceback.format_exc())
+        fail(job, f"falha ao iniciar ({type(exc).__name__})")
+
+
+def main():
+    load_env()
+    os.makedirs(STAGE, exist_ok=True)
+    log("print queue starting")
+    first = True
+    while True:
+        try:
+            tick(first)
+            first = False
+        except (urllib.error.URLError, OSError) as exc:
+            log(f"network error: {exc}")
+        except Exception:
+            log(traceback.format_exc())
+        time.sleep(POLL)
+
+
+if __name__ == "__main__":
+    main()

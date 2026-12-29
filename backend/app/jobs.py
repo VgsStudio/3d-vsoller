@@ -1,0 +1,167 @@
+"""Private print queue. A cloud session creates a job (gcode + model), the Raspberry pulls it, publishes a photo of
+the bed, and only prints after an explicit confirmation of that recent photo. Every route needs the admin key; files live
+under jobs/ in the media bucket, which CloudFront does not serve (it only routes media/*)."""
+import os
+import re
+import time
+import uuid
+
+import boto3
+from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import ClientError
+
+from . import store
+
+_s3 = boto3.client("s3")
+_BUCKET = os.environ["MEDIA_BUCKET"]
+
+PHOTO_MAX_AGE = 30 * 60  # a confirmation is only accepted for a photo this fresh
+CONFIRM_MAX_AGE = 10 * 60  # a Pi that was offline must not start an old confirmation hours later
+
+# status -> statuses it can move to
+FLOW = {
+    "uploading": {"ready", "cancelled", "failed"},
+    "ready": {"awaiting_confirmation", "cancelled", "failed"},
+    "awaiting_confirmation": {"confirmed", "ready", "cancelled", "failed"},  # back to ready = take a new photo
+    "confirmed": {"starting", "ready", "cancelled", "failed"},
+    "starting": {"started", "failed"},
+    "started": set(),
+    "failed": set(),
+    "cancelled": set(),
+}
+FIELDS = {"error", "printId", "syncedAt", "note"}
+_NAME = re.compile(r"[^A-Za-z0-9_.-]+")
+_MD5 = re.compile(r"^[0-9a-f]{32}$")
+
+
+class Invalid(Exception):
+    pass
+
+
+def _get(job_id):
+    item = store.get_print(job_id) if job_id.startswith("job-") else None
+    if not item:
+        raise KeyError(job_id)
+    return item
+
+
+def _put_url(key, content_type):
+    params = {"Bucket": _BUCKET, "Key": key, "ContentType": content_type}
+    return _s3.generate_presigned_url("put_object", Params=params, ExpiresIn=900)
+
+
+def _get_url(key):
+    return _s3.generate_presigned_url("get_object", Params={"Bucket": _BUCKET, "Key": key}, ExpiresIn=3600)
+
+
+def create(data):
+    gcode, model = (_NAME.sub("_", os.path.basename(str(data.get(k) or ""))) for k in ("gcodeName", "modelName"))
+    if not data.get("title") or not gcode.lower().endswith(".gcode") or not model.lower().endswith((".stl", ".3mf")):
+        raise Invalid("title, gcodeName (.gcode) and modelName (.stl/.3mf) are required")
+    if not all(_MD5.match(str(data.get(k) or "")) for k in ("gcodeMd5", "modelMd5")):
+        raise Invalid("gcodeMd5 and modelMd5 are required")
+    job_id = f"job-{uuid.uuid4().hex[:8]}"
+    now = int(time.time())
+    item = {
+        "id": job_id, "category": "job", "hidden": True, "status": "uploading", "createdAt": now, "updatedAt": now,
+        "title": str(data["title"]), "description": str(data.get("description") or ""),
+        "material": str(data.get("material") or ""), "folder": str(data.get("folder") or ""),
+        "gcodeName": gcode, "modelName": model, "gcodeMd5": data["gcodeMd5"], "modelMd5": data["modelMd5"],
+        "gcodeKey": f"jobs/{job_id}/{gcode}.gz", "modelKey": f"jobs/{job_id}/{model}.gz",
+        "estimatedSeconds": int(data.get("estimatedSeconds") or 0),
+        "filamentGrams": store._to_decimal(float(data.get("filamentGrams") or 0)),
+    }
+    store._table.put_item(Item=item)
+    return {**item, "gcodeUploadUrl": _put_url(item["gcodeKey"], "application/gzip"),
+            "modelUploadUrl": _put_url(item["modelKey"], "application/gzip")}
+
+
+def view(item):
+    out = dict(item)
+    for field, url in (("gcodeKey", "gcodeUrl"), ("modelKey", "modelUrl"), ("bedKey", "bedPhotoUrl")):
+        if item.get(field):
+            out[url] = _get_url(item[field])
+    return out
+
+
+def get(job_id):
+    return view(_get(job_id))
+
+
+def list_jobs(active_only=False):
+    jobs, kwargs = [], {"FilterExpression": Attr("category").eq("job")}
+    while True:
+        page = store._table.scan(**kwargs)
+        jobs += page.get("Items", [])
+        if "LastEvaluatedKey" not in page:
+            break
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+    if active_only:
+        jobs = [j for j in jobs if FLOW.get(j["status"])]
+    return sorted(jobs, key=lambda j: int(j["createdAt"]))
+
+
+def bed_upload(job_id):
+    _get(job_id)
+    key = f"jobs/{job_id}/mesa-{uuid.uuid4().hex[:8]}.jpg"
+    return {"key": key, "uploadUrl": _put_url(key, "image/jpeg")}
+
+
+def update(job_id, data):
+    item, now = _get(job_id), int(time.time())
+    current, target = item["status"], data.get("status")
+    changes = {k: store._to_decimal(v) for k, v in data.items() if k in FIELDS}
+    if target:
+        if target not in FLOW.get(current, set()):
+            raise Invalid(f"cannot go from {current} to {target}")
+        changes["status"] = target
+        if target == "awaiting_confirmation":
+            key = str(data.get("bedKey") or "")
+            if not key.startswith(f"jobs/{job_id}/mesa-"):
+                raise Invalid("bedKey is required")
+            changes.update(bedKey=key, photoAt=now)
+        elif target == "confirmed":
+            # the caller names the photo that was looked at, so a newer or older one is never confirmed by accident
+            if data.get("bedKey") != item.get("bedKey"):
+                raise Invalid("bedKey does not match the latest photo")
+            if now - int(item.get("photoAt") or 0) > PHOTO_MAX_AGE:
+                raise Invalid("photo is too old, ask for a new one")
+            changes["confirmedAt"] = now
+        elif target == "starting" and now - int(item.get("confirmedAt") or 0) > CONFIRM_MAX_AGE:
+            raise Invalid("confirmation expired")
+    if not changes:
+        return view(item)
+    changes["updatedAt"] = now
+    names = {f"#{k}": k for k in changes}
+    try:
+        store._table.update_item(
+            Key={"id": job_id},
+            UpdateExpression="SET " + ", ".join(f"#{k} = :{k}" for k in changes),
+            ConditionExpression="#status = :was",  # two writers never both win the same transition
+            ExpressionAttributeNames={**names, "#status": "status"},
+            ExpressionAttributeValues={**{f":{k}": v for k, v in changes.items()}, ":was": current},
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise Invalid("job changed meanwhile, read it again") from exc
+        raise
+    return view(_get(job_id))
+
+
+def handle(method, raw_path, params, body, query):
+    """Returns (status, body) for an already authorized request."""
+    job_id = params.get("id")
+    try:
+        if not job_id:
+            if method == "POST":
+                return 201, create(body)
+            return 200, {"items": list_jobs(active_only=query.get("active") == "1")}
+        if raw_path.endswith("/bed-upload"):
+            return 200, bed_upload(job_id)
+        if method == "PATCH":
+            return 200, update(job_id, body)
+        return 200, get(job_id)
+    except KeyError:
+        return 404, {"error": "Job not found"}
+    except Invalid as exc:
+        return 409, {"error": str(exc)}

@@ -1,6 +1,6 @@
 import json
 
-from . import mcp, media, store
+from . import jobs, mcp, media, store
 from .auth import is_authorized
 from .utils import error, response
 
@@ -24,6 +24,12 @@ def lambda_handler(event, context):
                 return response(200, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
             reply = mcp.handle(msg) if isinstance(msg, dict) else None
             return response(200, reply) if reply else response(202)
+
+        if raw_path == "/jobs" or raw_path.startswith("/jobs/"):
+            if not is_authorized(event):
+                return error(401, "Unauthorized")
+            body = _parse_body(event) if method in ("POST", "PATCH") else {}
+            return response(*jobs.handle(method, raw_path, path_params, body, event.get("queryStringParameters") or {}))
 
         if raw_path == "/prints" and method == "GET":
             return handle_list()

@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import traceback
 import urllib.error
@@ -204,6 +205,116 @@ def upload_photo(site_id):
     site_request("PATCH", f"/prints/{site_id}", {"photos": photos})
 
 
+UPLOADS_DIR = os.path.expanduser("~/.octoprint/uploads")
+MODEL_EXTS = (".stl", ".STL", ".3mf")
+MISSING_TAG = "sem-modelo"
+
+
+def model_path(job_name):
+    """Every print must have its 3D model on the site. The model travels to the
+    Pi as a sidecar next to the gcode in OctoPrint's uploads, same basename:
+    Foo_PLA.gcode (or Foo_PLA.aw.gcode) -> Foo_PLA.stl / .3mf."""
+    base = re.sub(r"(\.aw)?\.gco(de)?$", "", job_name or "", flags=re.IGNORECASE)
+    for ext in MODEL_EXTS:
+        path = os.path.join(UPLOADS_DIR, base + ext)
+        if base and os.path.isfile(path):
+            return path
+    return None
+
+
+def ensure_model(site_id, job_name):
+    """Attach the sidecar model as stlKey. Returns True once the entry has one.
+    Without a sidecar, tags the entry `sem-modelo` so the gap is visible and
+    keeps retrying every tick (the sidecar may land after the print starts)."""
+    try:
+        entry = site_request("GET", f"/prints/{site_id}")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:  # hidden entries aren't readable via the public route: nothing to show, skip
+            return True
+        raise
+    tags = entry.get("tags") or []
+    if entry.get("stlKey"):
+        if MISSING_TAG in tags:
+            site_request("PATCH", f"/prints/{site_id}", {"tags": [t for t in tags if t != MISSING_TAG]})
+        return True
+    path = model_path(job_name)
+    if not path:
+        if MISSING_TAG not in tags:
+            site_request("PATCH", f"/prints/{site_id}", {"tags": tags + [MISSING_TAG]})
+            log(f"NO MODEL for {job_name}: put {os.path.splitext(job_name)[0]}.stl in {UPLOADS_DIR}")
+        return False
+    created = site_request(
+        "POST",
+        f"/prints/{site_id}/upload-url",
+        {"kind": "stl", "filename": os.path.basename(path), "contentType": "model/stl"},
+    )
+    with open(path, "rb") as f:
+        put_req = urllib.request.Request(created["uploadUrl"], data=f.read(), method="PUT")
+    put_req.add_header("Content-Type", "model/stl")
+    with urllib.request.urlopen(put_req, timeout=300):
+        pass
+    site_request("PATCH", f"/prints/{site_id}", {"stlKey": created["key"], "tags": [t for t in tags if t != MISSING_TAG]})
+    log(f"model attached to {site_id}: {path}")
+    return True
+
+
+def gcode_facts(path, material):
+    """Weight and slicing settings straight from the gcode (OctoPrint's analysis is often
+    missing on this Pi). One pass over the file: ~15 s per 2 MB on the Pi Zero."""
+    extruded = e = 0.0
+    out = {"supports": False}
+    nozzle, bed, layer0 = [], [], False
+    with open(path, errors="replace") as f:
+        for line in f:
+            if line.startswith(("G1", "G0")) and "E" in line:
+                m = re.search(r" E([-\d.]+)", line)
+                if m:
+                    e = max(e, float(m[1]))
+            elif line.startswith("G92") and " E" in line:
+                extruded += e
+                m = re.search(r" E([-\d.]+)", line)
+                e = float(m[1]) if m else 0.0
+                extruded -= e
+            elif line.startswith(";"):
+                if line.startswith(";LAYER:0"):
+                    layer0 = True
+                elif line.startswith(";TYPE:SUPPORT"):
+                    out["supports"] = True
+                elif m := re.match(r";Layer height: ([\d.]+)", line):
+                    out["layerHeight"] = float(m[1])
+                elif m := re.match(r";LAYER_COUNT:(\d+)", line):
+                    out["layers"] = int(m[1])
+            elif m := re.match(r"M10[49] S([\d.]+)", line):
+                nozzle.append((layer0, float(m[1])))
+            elif m := re.match(r"M1[49]0 S([\d.]+)", line):
+                bed.append((layer0, float(m[1])))
+    for key, temps in (("nozzle", nozzle), ("bed", bed)):
+        first = [t for after, t in temps if not after and t][-1:]
+        # after layer 1 the target drops a few degrees; bigger drops are Cura's ramps on tiny layers
+        rest = [t for after, t in temps if after and first and abs(t - first[0]) <= 10]
+        if rest or first:
+            out[key] = max(rest) if rest else first[0]
+    density = 1.27 if material == "PETG" else 1.24  # g/cm3, 1.75 mm filament
+    grams = round((extruded + e) * 3.14159 * 0.875**2 / 1000 * density, 1)
+    return grams, out
+
+
+def send_gcode_facts(site_id, job_name):
+    path = os.path.join(UPLOADS_DIR, job_name or "")
+    try:
+        # lowest CPU priority for this thread only: the Pi Zero is also feeding the printer
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
+        grams, settings = gcode_facts(path, material_of(job_name))
+        payload = {"settings": settings}
+        if grams:
+            payload["filamentGrams"] = grams
+        site_request("PATCH", f"/prints/{site_id}", payload)
+        log(f"gcode facts for {site_id}: {grams} g {settings}")
+    except Exception:
+        log("gcode facts failed:")
+        log(traceback.format_exc())
+
+
 def now_iso():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -277,8 +388,9 @@ def tick(state):
                 )
                 site_id = created["id"]
                 log(f"created new entry {site_id} for {job_name}")
-            state.update({"site_id": site_id, "job_name": job_name, "last_photo": 0})
+            state.update({"site_id": site_id, "job_name": job_name, "last_photo": 0, "model_ok": False, "model_check": 0})
             save_state(state)
+            threading.Thread(target=send_gcode_facts, args=(site_id, job_name), daemon=True).start()
 
         payload = {
             "progressPercent": round(completion, 1),
@@ -290,6 +402,17 @@ def tick(state):
         site_request("PATCH", f"/prints/{state['site_id']}", payload)
 
         now = time.time()
+        # ponytail: STL upload runs inline and pauses progress updates while it
+        # sends (~1-3 min for a 10MB+ mesh on the Pi Zero); thread it if that bites.
+        if not state.get("model_ok") and now - state.get("model_check", 0) >= 30:
+            state["model_check"] = now
+            try:
+                state["model_ok"] = ensure_model(state["site_id"], job_name)
+            except Exception:
+                log("model attach failed:")
+                log(traceback.format_exc())
+            save_state(state)
+
         if now - state.get("last_photo", 0) >= PHOTO_INTERVAL:
             try:
                 upload_photo(state["site_id"])
@@ -330,7 +453,7 @@ def tick(state):
                     payload["filamentGrams"] = grams
             site_request("PATCH", f"/prints/{state['site_id']}", payload)
             log(f"print ended ({end_status}): {state['site_id']}")
-            state.update({"site_id": None, "job_name": None, "last_photo": 0})
+            state.update({"site_id": None, "job_name": None, "last_photo": 0, "model_ok": False, "model_check": 0})
             save_state(state)
 
 

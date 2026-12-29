@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Fila de impressão (API privada do site 3D).
+
+    fila.py enviar peca.gcode peca.stl --titulo "Suporte" --material PLA --pasta GADGETS/Suporte
+    fila.py ver [job-id]            estado; sem id, lista os pedidos
+    fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o bedKey dela
+    fila.py nova-foto job-id        pede outra foto
+    fila.py confirmar job-id bedKey SÓ depois de a pessoa ver essa foto e mandar imprimir
+    fila.py cancelar job-id
+
+A chave vem de VSOLLER_3D_API_KEY ou, na nuvem, é posta pelo proxy (segredo de rede do host da API)."""
+import argparse
+import gzip
+import hashlib
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fatiar import check, grams  # noqa: E402
+
+API = os.environ.get("VSOLLER_3D_API_BASE", "https://api.3d.vsoller.com.br")
+
+
+def api(path, method="GET", payload=None):
+    req = urllib.request.Request(API + path, json.dumps(payload).encode() if payload is not None else None, method=method,
+                                 headers={"Content-Type": "application/json",
+                                          "x-api-key": os.environ.get("VSOLLER_3D_API_KEY", "placeholder")})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as exc:
+        sys.exit(f"API {exc.code}: {exc.read().decode(errors='replace')[:300]}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("enviar")
+    p.add_argument("gcode")
+    p.add_argument("modelo")
+    p.add_argument("--titulo", required=True)
+    p.add_argument("--descricao", default="")
+    p.add_argument("--material", default="PLA")
+    p.add_argument("--pasta", default="", help="onde guardar na pasta 3D do PC, ex.: GADGETS/Suporte")
+    sub.add_parser("ver").add_argument("id", nargs="?")
+    p = sub.add_parser("foto")
+    p.add_argument("id")
+    p.add_argument("saida")
+    sub.add_parser("nova-foto").add_argument("id")
+    p = sub.add_parser("confirmar")
+    p.add_argument("id")
+    p.add_argument("bedKey")
+    sub.add_parser("cancelar").add_argument("id")
+    a = ap.parse_args()
+
+    if a.cmd == "enviar":
+        facts, raw = check(a.gcode), {k: open(getattr(a, k), "rb").read() for k in ("gcode", "modelo")}
+        job = api("/jobs", "POST", {
+            "title": a.titulo, "description": a.descricao, "material": a.material, "folder": a.pasta,
+            "gcodeName": os.path.basename(a.gcode), "modelName": os.path.basename(a.modelo),
+            "gcodeMd5": hashlib.md5(raw["gcode"]).hexdigest(), "modelMd5": hashlib.md5(raw["modelo"]).hexdigest(),
+            "estimatedSeconds": facts["segundos"], "filamentGrams": grams(facts, a.material)})
+        for url, data in ((job["gcodeUploadUrl"], raw["gcode"]), (job["modelUploadUrl"], raw["modelo"])):
+            req = urllib.request.Request(url, gzip.compress(data, 6), method="PUT", headers={"Content-Type": "application/gzip"})
+            urllib.request.urlopen(req, timeout=300).close()
+        api(f"/jobs/{job['id']}", "PATCH", {"status": "ready"})
+        print(job["id"])
+    elif a.cmd == "ver" and not a.id:
+        for j in api("/jobs")["items"][-20:]:
+            print(j["id"], j["status"], j["title"], j.get("error") or "")
+    elif a.cmd == "ver":
+        j = api(f"/jobs/{a.id}")
+        print(json.dumps({k: v for k, v in j.items() if not k.endswith("Url")}, ensure_ascii=False, indent=1))
+    elif a.cmd == "foto":
+        j = api(f"/jobs/{a.id}")
+        if not j.get("bedPhotoUrl"):
+            sys.exit(f"ainda sem foto (estado: {j['status']})")
+        with urllib.request.urlopen(j["bedPhotoUrl"], timeout=60) as r, open(a.saida, "wb") as f:
+            f.write(r.read())
+        print(j["bedKey"])
+    else:
+        body = {"nova-foto": {"status": "ready"}, "cancelar": {"status": "cancelled"},
+                "confirmar": {"status": "confirmed", "bedKey": getattr(a, "bedKey", None)}}[a.cmd]
+        print(api(f"/jobs/{a.id}", "PATCH", body)["status"])
+
+
+if __name__ == "__main__":
+    main()

@@ -122,6 +122,10 @@ export class ThreeDStack extends cdk.Stack {
       methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.PATCH, apigwv2.HttpMethod.DELETE],
       integration,
     });
+    // Private print queue (admin key on every route, see backend/app/jobs.py)
+    httpApi.addRoutes({ path: "/jobs", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST], integration });
+    httpApi.addRoutes({ path: "/jobs/{id}", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.PATCH], integration });
+    httpApi.addRoutes({ path: "/jobs/{id}/bed-upload", methods: [apigwv2.HttpMethod.POST], integration });
     httpApi.addRoutes({ path: "/prints/{id}/upload-url", methods: [apigwv2.HttpMethod.POST], integration });
 
     new route53.ARecord(this, "ApiAliasRecord", {
