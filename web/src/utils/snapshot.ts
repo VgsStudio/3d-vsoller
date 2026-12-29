@@ -1,7 +1,9 @@
 import {
-  AmbientLight, Box3, DirectionalLight, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sphere, Vector3, WebGLRenderer,
+  AmbientLight, Color, DirectionalLight, Mesh, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene,
+  ShadowMaterial, Vector3, WebGLRenderer,
 } from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
+import { CAMERA, place } from "./place";
 
 // One renderer for every still: browsers allow only ~16 WebGL canvases on a page.
 let renderer: WebGLRenderer | undefined;
@@ -11,7 +13,8 @@ const done = new Map<string, Promise<string>>();
 // A phone should not pull a 70 MB model just to draw a card.
 const MAX_BYTES = 8_000_000;
 
-async function render(url: string): Promise<string> {
+/** Same table, camera and light direction as nuvem/estudio/render.py, which makes the good stills. */
+async function render(url: string, color: string): Promise<string> {
   const abort = new AbortController();
   const res = await fetch(url, { signal: abort.signal });
   if (!res.ok || Number(res.headers.get("content-length")) > MAX_BYTES) {
@@ -19,36 +22,48 @@ async function render(url: string): Promise<string> {
     throw new Error(`No still for ${url}`);
   }
   const geometry = new STLLoader().parse(await res.arrayBuffer());
-  renderer ??= new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-  renderer.setSize(640, 480);
-  const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
-  const mesh = new Mesh(geometry, material);
-  mesh.rotation.x = -Math.PI / 2;
-  const scene = new Scene();
-  const key = new DirectionalLight(0xffffff, 2.1);
-  key.position.set(40, 60, 30);
-  const fill = new DirectionalLight(0xffffff, 0.45);
-  fill.position.set(-30, 20, 40);
-  scene.add(mesh, new AmbientLight(0xffffff, 0.95), key, fill);
+  const height = place(geometry);
 
-  const sphere = new Box3().setFromObject(mesh).getBoundingSphere(new Sphere());
-  const camera = new PerspectiveCamera(30, 640 / 480, sphere.radius / 100, sphere.radius * 20);
-  const distance = (sphere.radius * 1.12) / Math.sin((15 * Math.PI) / 180);
-  camera.position.copy(sphere.center).addScaledVector(new Vector3(1, 0.85, 1).normalize(), distance);
-  camera.lookAt(sphere.center);
+  if (!renderer) {
+    renderer = new WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(560, 560);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFSoftShadowMap;
+  }
+  const material = new MeshStandardMaterial({ color: new Color(color), roughness: 0.5 });
+  const mesh = new Mesh(geometry, material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  const table = new Mesh(new PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new ShadowMaterial({ opacity: 0.22 }));
+  table.receiveShadow = true;
+  const key = new DirectionalLight(0xffffff, 2.6);
+  key.position.set(-2.2, 5, 1.6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.radius = 12;
+  key.shadow.normalBias = 0.02;
+  Object.assign(key.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5 });
+  const fill = new DirectionalLight(0xffffff, 0.6);
+  fill.position.set(3.5, 2, 3);
+  const scene = new Scene();
+  scene.add(mesh, table, key, fill, new AmbientLight(0xffffff, 1.5));
+
+  const camera = new PerspectiveCamera(CAMERA.fov, 1, 0.1, 50);
+  const target = new Vector3(0, height / 2, 0);
+  camera.position.copy(target).add(CAMERA.direction.clone().multiplyScalar(CAMERA.distance));
+  camera.lookAt(target);
   renderer.render(scene, camera);
   geometry.dispose();
   material.dispose();
   return renderer.domElement.toDataURL("image/webp", 0.9);
 }
 
-/** A white still on a transparent background. The page tints it with the filament's color. */
-export function snapshot(url: string): Promise<string> {
-  let result = done.get(url);
+export function snapshot(url: string, color: string): Promise<string> {
+  const id = `${color} ${url}`;
+  let result = done.get(id);
   if (!result) {
-    result = queue.then(() => render(url));
+    result = queue.then(() => render(url, color));
     queue = result.catch(() => undefined);
-    done.set(url, result);
+    done.set(id, result);
   }
   return result;
 }

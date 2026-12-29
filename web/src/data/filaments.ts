@@ -26,7 +26,7 @@ const COLORS: Record<string, string> = {
   vermelho: "#d3302c",
   amarelo: "#f2c018",
 };
-export const NEUTRAL = "#b9c0c6";
+export const NEUTRAL = "#b7b1a6";
 
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -54,7 +54,7 @@ export function filamentsFromHistory(prints: Print[]): Filament[] {
   });
 }
 
-/** Anything but a plain #rrggbb would break the tint math. */
+/** Colors come from outside: only a plain #rrggbb goes into a style. */
 export const safeHex = (hex?: string) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex : NEUTRAL);
 
 export function colorOf(p: Print, filaments: Filament[]): string {

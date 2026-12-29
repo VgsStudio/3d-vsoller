@@ -1,21 +1,21 @@
 import { useEffect } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { PrintsProvider } from "./api/usePrints";
-import { Tints } from "./components/Model";
 import { Filaments } from "./pages/Filaments";
 import { Home } from "./pages/Home";
 import { PrintDetail } from "./pages/PrintDetail";
 import { Workshop } from "./pages/Workshop";
 
 function App() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   useEffect(() => {
-    window.scrollTo(0, 0); // newer Chrome returns a promise here, which must not reach React
-  }, [pathname]);
+    const target = hash && document.getElementById(hash.slice(1));
+    if (target) target.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [pathname, hash]);
 
   return (
     <PrintsProvider>
-      <Tints />
       <header>
         <NavLink to="/" className="brand">Vitor Soller 3D</NavLink>
         <nav>
