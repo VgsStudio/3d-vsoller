@@ -28,7 +28,7 @@ deixe em branco; se for conta sua, use `--estimativa`. Para sugerir as cores de 
 
 1. `bash nuvem/setup.sh` (uma vez por sessão, ~310 MB).
 2. `python3 nuvem/fatiar.py peca.stl --material PLA -o Nome_PLA.gcode`. O nome do gcode leva o material (o site lê dali).
-   Só há perfil para PLA e PETG: não invente temperatura. Escolha material e cor entre os que ele tem
+   Receitas por tipo de peça em `CLAUDE.md`. Só há perfil para PLA e PETG: não invente temperatura. Escolha material e cor entre os que ele tem
    (`python3 nuvem/filamentos.py listar`). Não sabe qual usar? Pergunte.
 3. `python3 nuvem/fila.py enviar Nome_PLA.gcode peca.stl --titulo "..." --filamento fil-pla-branco --pasta GADGETS/Nome`.
    Ele diz quanto a peça gasta e quanto resta no rolo; se avisar que pode não chegar, conte ao Vitor antes do ok.
