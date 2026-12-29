@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fila de impressão (API privada do site 3D).
 
-    fila.py enviar peca.gcode peca.stl --titulo "Suporte" --material PLA --cor branco --pasta GADGETS/Suporte
+    fila.py enviar peca.gcode peca.stl --titulo "Suporte" --filamento fil-pla-branco --pasta GADGETS/Suporte
     fila.py ver [job-id]            estado; sem id, lista os pedidos
     fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o bedKey dela
     fila.py nova-foto job-id        pede outra foto
@@ -44,8 +44,7 @@ def main():
     p.add_argument("modelo")
     p.add_argument("--titulo", required=True)
     p.add_argument("--descricao", default="")
-    p.add_argument("--material", default="PLA")
-    p.add_argument("--cor", default="", help="cor do filamento que a pessoa deve colocar")
+    p.add_argument("--filamento", required=True, metavar="id", help="rolo a usar, de: filamentos.py listar")
     p.add_argument("--pasta", default="", help="onde guardar na pasta 3D do PC, ex.: GADGETS/Suporte")
     sub.add_parser("ver").add_argument("id", nargs="?")
     p = sub.add_parser("foto")
@@ -60,17 +59,28 @@ def main():
     a = ap.parse_args()
 
     if a.cmd == "enviar":
+        spool = next((f for f in api("/filaments")["items"] if f["id"] == a.filamento and f["active"]), None)
+        if not spool:
+            sys.exit(f"filamento {a.filamento} não existe ou acabou; veja: filamentos.py listar")
+        if {"PLA": "PETG", "PETG": "PLA"}[spool["material"]] in os.path.basename(a.gcode).upper():
+            sys.exit(f"o gcode {os.path.basename(a.gcode)} não é de {spool['material']}: fatie de novo para esse filamento")
         facts, raw = check(a.gcode), {k: open(getattr(a, k), "rb").read() for k in ("gcode", "modelo")}
+        need, left = grams(facts, spool["material"]), spool["remainingGrams"]
         job = api("/jobs", "POST", {
-            "title": a.titulo, "description": a.descricao, "material": a.material, "color": a.cor, "folder": a.pasta,
+            "title": a.titulo, "description": a.descricao, "folder": a.pasta,
+            "material": spool["material"], "color": spool["color"], "filamentId": spool["id"],
             "gcodeName": os.path.basename(a.gcode), "modelName": os.path.basename(a.modelo),
             "gcodeMd5": hashlib.md5(raw["gcode"]).hexdigest(), "modelMd5": hashlib.md5(raw["modelo"]).hexdigest(),
-            "estimatedSeconds": facts["segundos"], "filamentGrams": grams(facts, a.material)})
+            "estimatedSeconds": facts["segundos"], "filamentGrams": need})
         for url, data in ((job["gcodeUploadUrl"], raw["gcode"]), (job["modelUploadUrl"], raw["modelo"])):
             req = urllib.request.Request(url, gzip.compress(data, 6), method="PUT", headers={"Content-Type": "application/gzip"})
             urllib.request.urlopen(req, timeout=300).close()
         api(f"/jobs/{job['id']}", "PATCH", {"status": "ready"})
         print(job["id"])
+        print(f"filamento: {spool['material']} {spool['color']}, gasta {need} g; "
+              + ("quantidade no rolo não informada" if left is None else f"restam {left} g no rolo"), file=sys.stderr)
+        if left is not None and need > left * 0.95:
+            print("ATENÇÃO: o rolo pode não chegar até o fim. Avise a pessoa antes de confirmar.", file=sys.stderr)
     elif a.cmd == "ver" and not a.id:
         for j in api("/jobs")["items"][-20:]:
             print(j["id"], j["status"], j["title"], j.get("error") or "")

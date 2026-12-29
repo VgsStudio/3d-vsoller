@@ -20,8 +20,13 @@ class FakeTable:
         row = self.rows.get(Key["id"])
         return {"Item": dict(row)} if row else {}
 
-    def scan(self, **_):
-        return {"Items": list(self.rows.values())}
+    def scan(self, FilterExpression=None, **_):
+        rows = [dict(r) for r in self.rows.values()]
+        if FilterExpression:  # only Attr(x).eq(v) and Attr(x).ne(v) are used
+            e = FilterExpression.get_expression()
+            attr, value = e["values"]
+            rows = [r for r in rows if (r.get(attr.name) == value) == (e["operator"] == "=")]
+        return {"Items": rows}
 
     def update_item(self, Key, ExpressionAttributeNames, ExpressionAttributeValues, **_):
         for ph, name in ExpressionAttributeNames.items():

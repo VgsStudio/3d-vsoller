@@ -1,6 +1,6 @@
 import json
 
-from . import jobs, mcp, media, store
+from . import filaments, jobs, mcp, media, store
 from .auth import is_authorized
 from .utils import error, response
 
@@ -30,6 +30,10 @@ def lambda_handler(event, context):
                 return error(401, "Unauthorized")
             body = _parse_body(event) if method in ("POST", "PATCH") else {}
             return response(*jobs.handle(method, raw_path, path_params, body, event.get("queryStringParameters") or {}))
+
+        if raw_path == "/filaments" or raw_path.startswith("/filaments/"):
+            body = _parse_body(event) if method in ("POST", "PATCH") else {}
+            return response(*filaments.handle(method, path_params.get("id"), body, is_authorized(event)))
 
         if raw_path == "/prints" and method == "GET":
             return handle_list()
@@ -65,7 +69,7 @@ def _parse_body(event) -> dict:
 
 
 def handle_list():
-    items = store.list_prints(include_hidden=False)
+    items = filaments.link(store.list_prints(include_hidden=False))
     for item in items:  # a long print has hundreds of snapshots; the list only needs the latest (full set: GET /prints/{id})
         item["photos"] = (item.get("photos") or [])[-1:]
     return response(200, {"items": items})
@@ -76,7 +80,7 @@ def handle_get(path_params):
     item = store.get_print(print_id)
     if item is None or item.get("hidden"):
         return error(404, "Print not found")
-    return response(200, item)
+    return response(200, filaments.link([item])[0])
 
 
 def handle_create(event):

@@ -17,12 +17,21 @@ nuvem (fatiar.py) -> fila.py enviar -> API /jobs + S3 privado -> print_queue.py 
 - Colocar o filamento e tirar a peça são os únicos passos manuais. O notebook fica desligado: nada pode depender dele.
 - Responda em português.
 
+## Filamentos
+
+`nuvem/filamentos.py` lista, cadastra e corrige o estoque (o mesmo de `GET /filaments`). O gasto de cada impressão, inclusive
+a que falha no meio, é descontado sozinho. Quando ele disser que comprou, pesou ou acabou um rolo, registre na hora
+(`cadastrar`, `pesar`, `acabou`). Peso na balança inclui o carretel: use `--carretel`. Não invente quantidade: sem informação,
+deixe em branco; se for conta sua, use `--estimativa`. Para sugerir as cores de um projeto, parta do que está no estoque.
+
 ## Passo a passo (para o Claude)
 
 1. `bash nuvem/setup.sh` (uma vez por sessão, ~310 MB).
 2. `python3 nuvem/fatiar.py peca.stl --material PLA -o Nome_PLA.gcode`. O nome do gcode leva o material (o site lê dali).
-   Só há perfil para PLA e PETG: não invente temperatura. Não sabe o material ou a cor? Pergunte.
-3. `python3 nuvem/fila.py enviar Nome_PLA.gcode peca.stl --titulo "..." --material PLA --cor branco --pasta GADGETS/Nome`.
+   Só há perfil para PLA e PETG: não invente temperatura. Escolha material e cor entre os que ele tem
+   (`python3 nuvem/filamentos.py listar`). Não sabe qual usar? Pergunte.
+3. `python3 nuvem/fila.py enviar Nome_PLA.gcode peca.stl --titulo "..." --filamento fil-pla-branco --pasta GADGETS/Nome`.
+   Ele diz quanto a peça gasta e quanto resta no rolo; se avisar que pode não chegar, conte ao Vitor antes do ok.
 4. Em até ~1 min: `fila.py foto <id> mesa.jpg`. A luz acende e apaga sozinha. **Mostre a foto** com material, cor, gramas e
    tempo, e ofereça: imprimir (filamento já no lugar e mesa vazia), aquecer para carregar o filamento, ou cancelar.
    Se houver algo na mesa ou a foto estiver escura demais, diga.
@@ -40,4 +49,4 @@ Modelos já impressos estão no site: `GET https://api.3d.vsoller.com.br/prints`
 
 Chave: na nuvem, segredo de rede do host `api.3d.vsoller.com.br`, cabeçalho `x-api-key`. Nunca no repositório (é público).
 
-Testes: `python backend/tests/test_jobs.py` e `python scripts/test_fila.py` (não tocam na AWS nem na impressora).
+Testes: `python backend/tests/test_jobs.py`, `python backend/tests/test_filaments.py` e `python scripts/test_fila.py` (não tocam na AWS nem na impressora).

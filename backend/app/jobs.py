@@ -69,7 +69,8 @@ def create(data):
     item = {
         "id": job_id, "category": "job", "hidden": True, "status": "uploading", "createdAt": now, "updatedAt": now,
         "title": str(data["title"]), "description": str(data.get("description") or ""),
-        "material": str(data.get("material") or ""), "color": str(data.get("color") or ""), "folder": str(data.get("folder") or ""),
+        "material": str(data.get("material") or ""), "color": str(data.get("color") or ""),
+        "filamentId": str(data.get("filamentId") or ""), "folder": str(data.get("folder") or ""),
         "gcodeName": gcode, "modelName": model, "gcodeMd5": data["gcodeMd5"], "modelMd5": data["modelMd5"],
         "gcodeKey": f"jobs/{job_id}/{gcode}.gz", "modelKey": f"jobs/{job_id}/{model}.gz",
         "estimatedSeconds": int(data.get("estimatedSeconds") or 0),
@@ -153,6 +154,8 @@ def update(job_id, data):
         if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
             raise Invalid("job changed meanwhile, read it again") from exc
         raise
+    if target == "started" and data.get("printId") and item.get("filamentId"):
+        store.update_print(str(data["printId"]), {"filamentId": item["filamentId"]})  # so the stock knows which spool
     return view(_get(job_id))
 
 

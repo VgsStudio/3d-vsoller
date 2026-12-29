@@ -122,6 +122,9 @@ export class ThreeDStack extends cdk.Stack {
       methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.PATCH, apigwv2.HttpMethod.DELETE],
       integration,
     });
+    // Filament spools: public to read, admin key to write (see backend/app/filaments.py)
+    httpApi.addRoutes({ path: "/filaments", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST], integration });
+    httpApi.addRoutes({ path: "/filaments/{id}", methods: [apigwv2.HttpMethod.PATCH], integration });
     // Private print queue (admin key on every route, see backend/app/jobs.py)
     httpApi.addRoutes({ path: "/jobs", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST], integration });
     httpApi.addRoutes({ path: "/jobs/{id}", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.PATCH], integration });

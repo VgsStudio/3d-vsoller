@@ -106,11 +106,14 @@ def status(j):
 
 
 def new():
-    j = fila("enviar", gcode, model, "--titulo", "Peça ../x", "--pasta", "../GADGETS/Peça")
+    j = fila("enviar", gcode, model, "--filamento", "fil-pla-branco", "--titulo", "Peça ../x", "--pasta", "../GADGETS/Peça")
     pq.tick()
     assert status(j) == "awaiting_confirmation"
     return j, fila("foto", j, tmp + "/mesa.jpg")
 
+
+assert test_jobs.call("POST", "/filaments", {"material": "PLA", "color": "Branco", "hex": "#F2F2EE", "measuredGrams": 500})[0] == 201
+fila("enviar", gcode, model, "--filamento", "fil-nao-existe", "--titulo", "X", ok=False)
 
 # happy path: nothing but the light is touched before the confirmation
 job, key = new()
@@ -126,7 +129,7 @@ assert entry["status"] == "queued" and entry["title"] == "Peça ../x"
 
 # printer busy: a new job waits without a photo; the running print is left alone
 calls.clear()
-j2 = fila("enviar", gcode, model, "--titulo", "B")
+j2 = fila("enviar", gcode, model, "--filamento", "fil-pla-branco", "--titulo", "B")
 pq.tick()
 assert status(j2) == "ready" and not calls
 
@@ -145,7 +148,7 @@ pq.tick(first=True)
 assert status(j3) == "failed" and "print" not in calls
 
 # corrupted upload never reaches the printer
-j4 = fila("enviar", gcode, model, "--titulo", "D")
+j4 = fila("enviar", gcode, model, "--filamento", "fil-pla-branco", "--titulo", "D")
 files[f"jobs/{j4}/Peca_PLA.gcode.gz"] = files[f"jobs/{j4}/peca.stl.gz"]
 pq.tick()
 assert status(j4) == "failed"

@@ -39,6 +39,7 @@ ALLOWED_FIELDS = {
     "previewKey",  # light mesh for the page; stlKey stays the original
     "thumbKey",  # still of the 3D preview
     "settings",  # slicing settings read from the gcode
+    "filamentId",  # spool used, see filaments.py
 }
 
 CATEGORIES = {"print", "issue", "maintenance"}
