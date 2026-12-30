@@ -65,6 +65,8 @@ if not OCTOPRINT_API_KEY or not SITE_API_KEY:
 STATE_FILE = os.path.expanduser("~/.vsoller3d_agent_state.json")
 POLL_INTERVAL = 5  # seconds
 PHOTO_INTERVAL = 60  # seconds between webcam snapshots while printing
+LIGHT_WEBHOOK = _env.get("HA_WEBHOOK_LIGHT")  # same lamp print_queue.py uses, it goes off by itself
+NIGHT = (18, 6)  # Brasília time, from/to hour: photos need the lamp
 
 
 def log(msg):
@@ -189,7 +191,25 @@ def find_existing_printing_entry():
     return candidates[0]["id"]
 
 
+def is_night(now=None):
+    hour = time.gmtime((now or time.time()) - 3 * 3600).tm_hour  # Brasília is UTC-3 all year
+    return hour >= NIGHT[0] or hour < NIGHT[1]
+
+
+def light_for_photo():
+    """A dark photo is better than none: a lamp failure never stops the snapshot."""
+    if not LIGHT_WEBHOOK or not is_night():
+        return
+    try:
+        with urllib.request.urlopen(urllib.request.Request(LIGHT_WEBHOOK, data=b"", method="POST"), timeout=8):
+            pass
+        time.sleep(6)  # lamp on + camera exposure
+    except Exception as exc:
+        log(f"light failed: {type(exc).__name__}")
+
+
 def upload_photo(site_id):
+    light_for_photo()
     img = octoprint_get_binary("/webcam/?action=snapshot")
     created = site_request(
         "POST",
