@@ -17,7 +17,6 @@ function App() {
   return (
     <PrintsProvider>
       <header>
-        <NavLink to="/" className="brand">Vitor Soller 3D</NavLink>
         <nav>
           <NavLink to="/" end>Peças</NavLink>
           <NavLink to="/filamentos">Filamentos</NavLink>
