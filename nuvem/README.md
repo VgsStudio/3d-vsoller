@@ -22,7 +22,7 @@ nuvem (fatiar.py) -> fila.py enviar -> API /jobs + S3 privado -> print_queue.py 
 `nuvem/filamentos.py` lista, cadastra e corrige o estoque (o mesmo de `GET /filaments`). O gasto de cada impressão, inclusive
 a que falha no meio, é descontado sozinho. Quando ele disser que comprou, pesou ou acabou um rolo, registre na hora
 (`cadastrar`, `pesar`, `acabou`). Peso na balança inclui o carretel: use `--carretel`. Não invente quantidade: sem informação,
-deixe em branco; se for conta sua, use `--estimativa`. Para sugerir as cores de um projeto, parta do que está no estoque.
+deixe em branco; se for conta sua, use `--estimativa`. Em rolo estimado, a API desconta 10% a mais do gasto, pelas perdas. Para sugerir as cores de um projeto, parta do que está no estoque.
 
 ## Passo a passo (para o Claude)
 
