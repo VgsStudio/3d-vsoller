@@ -46,9 +46,15 @@ def call(method, path, body=None, key="k", query=None):
     return r["statusCode"], json.loads(r["body"] or "null")
 
 
+def approve(path, action, bed, token):
+    signed = dict.fromkeys(("authenticatorData", "clientDataJSON", "signature"), "x")  # checked by the Raspberry, not here
+    return call("POST", path.replace("/jobs/", "/approvals/"), {"action": action, "bedKey": bed, **signed}, key=None, query={"t": token})[0]
+
+
 NEW = {"title": "Peça", "gcodeName": "../a b.gcode", "modelName": "a.stl", "gcodeMd5": "0" * 32, "modelMd5": "1" * 32}
 
-for m, p in (("GET", "/jobs"), ("POST", "/jobs"), ("GET", "/jobs/job-1"), ("PATCH", "/jobs/job-1"), ("POST", "/jobs/job-1/bed-upload")):
+for m, p in (("GET", "/jobs"), ("POST", "/jobs"), ("GET", "/jobs/job-1"), ("PATCH", "/jobs/job-1"), ("POST", "/jobs/job-1/bed-upload"),
+             ("GET", "/light"), ("POST", "/light")):
     assert call(m, p, key="wrong")[0] == 401, p
 
 assert call("POST", "/jobs", {**NEW, "modelName": "a.exe"})[0] == 409
@@ -62,13 +68,19 @@ assert call("PATCH", path, {"status": "ready"})[0] == 200
 key = call("POST", path + "/bed-upload")[1]["key"]
 assert call("PATCH", path, {"status": "awaiting_confirmation", "bedKey": "media/x.jpg"})[0] == 409
 assert call("PATCH", path, {"status": "awaiting_confirmation", "bedKey": key})[0] == 200
-assert call("PATCH", path, {"status": "confirmed", "bedKey": "other"})[0] == 409
+assert call("PATCH", path, {"status": "confirmed", "bedKey": key, "approval": {"action": "imprimir"}})[0] == 409  # admin key is not Vitor
+assert call("PATCH", path, {"status": "heat_requested"})[0] == 409
+assert approve(path, "imprimir", key, "wrong") == approve(path, "imprimir", key, None) == 404
+assert approve(path, "outra", key, job["approvalToken"]) == 409
+seen = call("GET", path.replace("/jobs/", "/approvals/"), key=None, query={"t": job["approvalToken"]})[1]
+assert seen["bedPhotoUrl"] and "gcodeUrl" not in seen and "approvalToken" not in seen, seen
+assert approve(path, "imprimir", "other", job["approvalToken"]) == 409
 
 row = table.rows[job["id"]]
 row["photoAt"] -= jobs.PHOTO_MAX_AGE + 1
-assert call("PATCH", path, {"status": "confirmed", "bedKey": key})[0] == 409  # old photo
+assert approve(path, "imprimir", key, job["approvalToken"]) == 409  # old photo
 row["photoAt"] += jobs.PHOTO_MAX_AGE + 1
-assert call("PATCH", path, {"status": "confirmed", "bedKey": key})[0] == 200
+assert approve(path, "imprimir", key, job["approvalToken"]) == 200
 row["confirmedAt"] -= jobs.CONFIRM_MAX_AGE + 1
 assert call("PATCH", path, {"status": "starting"})[0] == 409  # Pi was offline for too long
 row["confirmedAt"] += jobs.CONFIRM_MAX_AGE + 1
@@ -78,4 +90,6 @@ assert call("PATCH", path, {"status": "started", "printId": "p"})[0] == 200
 assert call("GET", "/jobs", query={"active": "1"})[1]["items"] == []
 assert len(call("GET", "/jobs")[1]["items"]) == 1
 assert call("GET", "/jobs/job-nope")[0] == 404
+assert not call("GET", "/light")[1]["wanted"]
+assert call("POST", "/light")[1]["wanted"] and not call("POST", "/light", {"lit": True})[1]["wanted"]
 print("ok")

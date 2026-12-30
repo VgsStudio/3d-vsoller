@@ -137,3 +137,15 @@ h2.title { margin-block: clamp(64px, 8vw, 120px) 32px; }
 }
 @media (max-width: 400px) { header { padding-inline: 14px; gap: 10px; } nav { gap: 12px; font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+.approve > img { width: 100%; border-radius: 10px; }
+.approve fieldset { display: grid; gap: 10px; margin: 24px 0 0; padding: 0; border: 0; }
+.approve fieldset label { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.approve input[type="checkbox"] { flex: none; width: 24px; height: 24px; accent-color: var(--ink); }
+.approve input[type="number"] { width: 72px; min-height: 44px; padding: 0 8px; border: 1px solid var(--soft); border-radius: 10px; background: none; }
+.approve button { min-height: 50px; padding: 0 20px; border: 1px solid var(--soft); border-radius: 10px; background: none; cursor: pointer; }
+.approve button.main { border-color: var(--ink); background: var(--ink); color: #fff; font-weight: 500; }
+.approve button:disabled { opacity: 0.4; cursor: default; }
+.approve .move { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.approve .bad { color: var(--low); }
+.approve textarea { width: 100%; max-width: 60ch; margin-top: 16px; font: 14px/1.4 monospace; }

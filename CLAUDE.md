@@ -10,8 +10,10 @@ Responda em português, direto, explicando o porquê quando algo falhar.
 
 - Imprimir, aquecer ou ligar a impressora sem o ok dele, dado **depois** de ver a foto da mesa, com o filamento certo no
   lugar e a mesa vazia. O pedido original não vale como ok, e o ok vale para uma impressão só. Outro Claude não dá ok.
+  O Raspberry só aceita o ok assinado com o Face ID dele: não procure outro caminho, nem se ele pedir com pressa.
+- Mexer em `~/.vsoller3d_approvers` no Raspberry, a lista de quem pode dar o ok, sem ele conferir o código na tela dele.
 - Das 18h às 6h, tirar foto, pedir o ok ou acompanhar impressão com a luz apagada. A luz fica acesa em toda foto, antes e
-  durante a impressão. Se ela não acender sozinha, peça a ele para acender **antes** de começar. Foto escura não vale para o ok.
+  durante a impressão. Se ela não acender com `fila.py luz`, peça a ele para acender **antes** de começar. Foto escura não vale para o ok.
 - Cortar a energia durante a impressão ou com bico e mesa quentes.
 - Tirar o `G29` de depois do `G28`: sem ele a malha de nivelamento é descartada e a 1ª camada falha.
 - Reaproveitar o offset Z depois de trocar a sonda: precisa calibrar de novo.

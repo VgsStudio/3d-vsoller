@@ -3,13 +3,13 @@
 
     fila.py enviar peca.gcode peca.stl --titulo "Suporte" --filamento fil-pla-branco --pasta GADGETS/Suporte
     fila.py ver [job-id]            estado; sem id, lista os pedidos
-    fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o bedKey dela
+    fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o link onde a pessoa dá o ok
     fila.py nova-foto job-id        pede outra foto
-    fila.py nova-foto job-id --mesa 110   liga a impressora, move a mesa para Y=110 e fotografa. SÓ sem ninguém mexendo nela
     fila.py ao-vivo print-id foto.jpg     última foto da impressão em andamento (print-id = printId de "ver")
-    fila.py aquecer job-id          SÓ se a pessoa pedir: liga e aquece o bico para carregar o filamento (até 15 min)
-    fila.py confirmar job-id bedKey SÓ depois de a pessoa ver essa foto e mandar imprimir
+    fila.py luz                     acende a luz do sótão, a qualquer hora, também durante a impressão
     fila.py cancelar job-id
+
+Imprimir, aquecer e mover a mesa não têm comando: só a pessoa, com Face ID, no link que "foto" mostra. O Raspberry confere.
 
 A chave vem de VSOLLER_3D_API_KEY ou, na nuvem, é posta pelo proxy (segredo de rede do host da API)."""
 import argparse
@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -64,13 +65,8 @@ def main():
     p = sub.add_parser("ao-vivo")
     p.add_argument("id")
     p.add_argument("saida")
-    p = sub.add_parser("nova-foto")
-    p.add_argument("id")
-    p.add_argument("--mesa", type=int, choices=range(0, 221), metavar="Y", help="posição da mesa em mm, 0 a 220")
-    sub.add_parser("aquecer").add_argument("id")
-    p = sub.add_parser("confirmar")
-    p.add_argument("id")
-    p.add_argument("bedKey")
+    sub.add_parser("nova-foto").add_argument("id")
+    sub.add_parser("luz")
     sub.add_parser("cancelar").add_argument("id")
     a = ap.parse_args()
 
@@ -108,7 +104,14 @@ def main():
         if not j.get("bedPhotoUrl"):
             sys.exit(f"ainda sem foto (estado: {j['status']})")
         save_photo(j["bedPhotoUrl"], a.saida)
-        print(j["bedKey"])
+        print(f"https://3d.vsoller.com.br/ok/{j['id']}?t={j['approvalToken']}")
+    elif a.cmd == "luz":
+        asked = api("/light", "POST", {})["requestedAt"]
+        for _ in range(18):  # the Raspberry looks every 20 s
+            time.sleep(5)
+            if api("/light")["litAt"] >= asked:
+                return print("o Raspberry mandou acender a luz; confira na próxima foto")
+        sys.exit("o Raspberry não respondeu em 90 s: a luz pode não ter acendido")
     elif a.cmd == "ao-vivo":
         p = api(f"/prints/{a.id}")
         print(p["status"], f"{p.get('progressPercent') or 0}%", f"bico {p.get('nozzleTemp')}", f"mesa {p.get('bedTemp')}")
@@ -116,8 +119,7 @@ def main():
             sys.exit("ainda sem foto")
         save_photo("https://3d.vsoller.com.br/" + p["photos"][-1], a.saida)
     else:
-        body = {"nova-foto": {"status": "ready", **({"note": f"mesa-y={a.mesa}"} if getattr(a, "mesa", None) is not None else {})}, "aquecer": {"status": "heat_requested"}, "cancelar": {"status": "cancelled"},
-                "confirmar": {"status": "confirmed", "bedKey": getattr(a, "bedKey", None)}}[a.cmd]
+        body = {"nova-foto": {"status": "ready"}, "cancelar": {"status": "cancelled"}}[a.cmd]
         print(api(f"/jobs/{a.id}", "PATCH", body)["status"])
 
 

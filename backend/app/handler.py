@@ -31,6 +31,15 @@ def lambda_handler(event, context):
             body = _parse_body(event) if method in ("POST", "PATCH") else {}
             return response(*jobs.handle(method, raw_path, path_params, body, event.get("queryStringParameters") or {}))
 
+        if raw_path.startswith("/approvals/"):  # no admin key: the phone's signature is what counts, see jobs.approve
+            body = _parse_body(event) if method == "POST" else {}
+            return response(*jobs.handle_approval(method, path_params, body, event.get("queryStringParameters") or {}))
+
+        if raw_path == "/light":
+            if not is_authorized(event):
+                return error(401, "Unauthorized")
+            return response(200, jobs.light(method, _parse_body(event) if method == "POST" else {}))
+
         if raw_path == "/filaments" or raw_path.startswith("/filaments/"):
             body = _parse_body(event) if method in ("POST", "PATCH") else {}
             return response(*filaments.handle(method, path_params.get("id"), body, is_authorized(event)))
