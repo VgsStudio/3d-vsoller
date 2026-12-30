@@ -26,7 +26,8 @@ dd { font-variant-numeric: tabular-nums; }
 header, main > *, footer { padding-inline: var(--gutter); }
 header { display: flex; justify-content: space-between; gap: 16px; padding-block: 12px; }
 header a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
-.brand { min-width: 44px; font-size: 30px; line-height: 1; }
+.brand { min-width: 44px; }
+.brand svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 nav { display: flex; gap: clamp(14px, 2.4vw, 32px); }
 nav a { color: var(--soft); }
 nav a:hover, nav a.active { color: var(--ink); }
