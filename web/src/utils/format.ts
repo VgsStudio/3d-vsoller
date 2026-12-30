@@ -18,6 +18,14 @@ export function formatGrams(grams?: number | null): string {
   return `${grams.toLocaleString("pt-BR")} g`;
 }
 
+const DENSITY: Record<string, number> = { PLA: 1.24, PETG: 1.27 }; // g/cm3, as in scripts/pi_agent.py
+
+/** Length of 1.75 mm filament, null for a material with unknown density. */
+export function filamentMeters(grams: number, material: string): number | null {
+  const density = DENSITY[material];
+  return density ? grams / (density * Math.PI * 0.0875 ** 2) / 100 : null;
+}
+
 /** Color and material have their own place on screen, so drop them from file-name titles. */
 export function cleanTitle(title: string): string {
   const cleaned = title

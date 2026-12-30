@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { usePrints } from "../api/usePrints";
-import { filamentIdOf } from "../data/filaments";
+import { filamentIdOf, gramsUsed } from "../data/filaments";
 import { FilamentCard } from "../components/FilamentCard";
 import { formatGrams } from "../utils/format";
 
@@ -17,7 +17,7 @@ export function Filaments() {
       const mine = prints.filter((p) => filamentIdOf(p) === f.id);
       return {
         f,
-        used: Math.round(mine.reduce((sum, p) => sum + (p.filamentGrams ?? 0), 0)),
+        used: Math.round(mine.reduce((sum, p) => sum + gramsUsed(p), 0)),
         pieces: mine.filter((p) => p.status === "completed").length,
       };
     })

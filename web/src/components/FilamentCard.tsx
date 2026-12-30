@@ -1,12 +1,13 @@
 import type { Filament } from "../data/filaments";
 import { filamentName } from "../data/filaments";
-import { formatGrams } from "../utils/format";
+import { filamentMeters, formatGrams } from "../utils/format";
 import { Spool } from "./Spool";
 
 const LOW_GRAMS = 100;
 
 export function FilamentCard({ filament: f }: { filament: Filament }) {
   const left = f.active === false ? 0 : f.remainingGrams;
+  const meters = left == null ? null : filamentMeters(left, f.material);
   return (
     <>
       <Spool filament={f} />
@@ -18,7 +19,8 @@ export function FilamentCard({ filament: f }: { filament: Filament }) {
       ) : (
         <p className={left < LOW_GRAMS ? "low" : undefined}>
           {f.estimated && "Cerca de "}
-          {formatGrams(Math.round(left))} no rolo
+          {formatGrams(Math.round(left))}
+          {meters != null && ` (${Math.round(meters).toLocaleString("pt-BR")} m)`} no rolo
         </p>
       )}
     </>
