@@ -40,6 +40,12 @@ export function filamentIdOf(p: Print): string | undefined {
   return undefined;
 }
 
+/** Grams a print used so far: one that is running or stopped early counts by its progress, like the API does. */
+export function gramsUsed(p: Print): number {
+  const grams = p.filamentGrams ?? 0;
+  return p.status === "completed" ? grams : (grams * (p.progressPercent ?? 0)) / 100;
+}
+
 /** Filaments that show up in the history, for when there is no stock list to read. */
 export function filamentsFromHistory(prints: Print[]): Filament[] {
   const ids = new Set(prints.map(filamentIdOf).filter((id): id is string => !!id));
