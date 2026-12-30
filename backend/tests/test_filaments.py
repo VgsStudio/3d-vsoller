@@ -51,6 +51,11 @@ assert call("PATCH", "/filaments/fil-pla-branco", {"price": 0})[0] == 409
 call("PATCH", "/filaments/fil-pla-branco", {"price": 88.33})
 assert spool()["price"] == 88.33 and spool()["remainingGrams"] == 450 and spool("fil-petg-preto")["price"] is None
 
+# little left, nobody knows how much: no grams made up, and a weighing replaces it
+f = call("PATCH", "/filaments/fil-petg-preto", {"low": True})[1]
+assert f["low"] is True and f["remainingGrams"] is None
+assert call("PATCH", "/filaments/fil-petg-preto", {"measuredGrams": 120})[1]["low"] is False
+
 # color unknown, or PETG in a PLA color: linked to nothing
 gray = store.new_print({"title": "Copo PETG branco", "material": "PETG", "status": "completed", "filamentGrams": 9, "startedAt": later})
 assert call("GET", "/prints/" + gray["id"])[1]["filamentId"] is None
