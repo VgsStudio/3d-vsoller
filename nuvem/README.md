@@ -34,7 +34,8 @@ deixe em branco; se for conta sua, use `--estimativa`. Para sugerir as cores de 
    Ele diz quanto a peça gasta e quanto resta no rolo; se avisar que pode não chegar, conte ao Vitor antes do ok.
 4. Em até ~1 min: `fila.py foto <id> mesa.jpg`. A luz acende e apaga sozinha. **Mostre a foto** com material, cor, gramas e
    tempo, e ofereça: imprimir (filamento já no lugar e mesa vazia), aquecer para carregar o filamento, ou cancelar.
-   Se houver algo na mesa ou a foto estiver escura demais, diga.
+   Se houver algo na mesa ou a foto estiver escura demais, diga. Se a mesa não couber inteira na foto, peça outra com
+   `fila.py nova-foto <id> --mesa <Y>` (liga a impressora e move só a mesa, nunca com ele mexendo nela).
 5. Se ele pedir para carregar: `fila.py aquecer <id>`. Liga a impressora e aquece o bico. Quando `ver` mostrar `heated`
    (uns 3 a 5 min), avise que ele tem 15 min e que o bico está quente. Sem confirmação, o bico desliga sozinho e o pedido
    volta para uma foto nova.

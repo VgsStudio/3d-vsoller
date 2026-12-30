@@ -6,6 +6,7 @@ ready                 -> download gcode + model, check md5, light on, photo of t
 confirmed             -> (the API only accepts this for a recent photo) plug on, wait for the printer, print -> started
 heat_requested        -> plug on, nozzle hot so the person can load the filament -> heated -> confirmed as above.
                          Without a confirmation in 15 min the nozzle is turned off again.
+ready + note "mesa-y=N"  -> the person asked for the whole bed in the photo: plug on, bed moved to Y=N, then the photo.
 Never starts anything without `confirmed`, never touches a running print, never cuts the power.
 
 ~/.vsoller3d_agent.env (chmod 600), besides what pi_agent.py uses:
@@ -35,6 +36,7 @@ POLL = 20
 READY_TIMEOUT = 240
 HEAT_MAX_AGE = 15 * 60
 MAX_NOZZLE = 250
+MAX_Y = 220
 BUSY = ("Printing", "Paus", "Resuming", "Starting", "Finishing", "Cancelling")
 
 env = {}
@@ -109,10 +111,26 @@ def job_dir(job):
     return os.path.join(STAGE, job["id"])
 
 
+def move_bed(job):
+    """Slides the bed so all of it fits in the photo. Only on request (someone may have a hand in there), and only Y:
+    homing X or Z could drive the nozzle into a piece left on the bed."""
+    m = re.fullmatch(r"mesa-y=(\d{1,3})", job.get("note") or "")
+    if not m:
+        return
+    if int(m[1]) > MAX_Y:
+        raise JobError(f"posição da mesa fora do limite (0 a {MAX_Y})")
+    site(f"/jobs/{job['id']}", "PATCH", {"note": ""})  # once per request: a retry never moves it again
+    webhook("HA_WEBHOOK_POWER")
+    wait_ready()
+    octo("/api/printer/command", "POST", {"commands": ["G28 Y", "G90", f"G1 Y{m[1]} F3000"]})
+    time.sleep(15)  # homing + travel
+
+
 def prepare(job):
     os.makedirs(job_dir(job), exist_ok=True)
     fetch(job["gcodeUrl"], os.path.join(job_dir(job), job["gcodeName"]), job["gcodeMd5"])
     fetch(job["modelUrl"], os.path.join(job_dir(job), job["modelName"]), job["modelMd5"])
+    move_bed(job)
     webhook("HA_WEBHOOK_LIGHT")
     time.sleep(6)  # lamp on + camera exposure
     with urllib.request.urlopen(WEBCAM, timeout=20) as resp:
@@ -216,6 +234,11 @@ def load_temperature(job):
     raise JobError("não achei a temperatura do bico no arquivo")
 
 
+def nozzle_temp():
+    # right after connecting, OctoPrint is Operational but has no temperature reading yet
+    return ((octo("/api/printer").get("temperature") or {}).get("tool0") or {}).get("actual") or 0
+
+
 def heat(job):
     site(f"/jobs/{job['id']}", "PATCH", {"status": "heating"})
     target = load_temperature(job)
@@ -225,7 +248,7 @@ def heat(job):
         json.dump({"job": job["id"], "at": time.time()}, f)
     octo("/api/printer/command", "POST", {"commands": [f"M104 S{target}"]})
     deadline = time.time() + READY_TIMEOUT
-    while (octo("/api/printer")["temperature"]["tool0"]["actual"] or 0) < target - 3:
+    while nozzle_temp() < target - 3:
         if time.time() > deadline:
             raise JobError("o bico não chegou à temperatura")
         time.sleep(5)

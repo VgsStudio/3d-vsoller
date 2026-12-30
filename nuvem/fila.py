@@ -5,6 +5,7 @@
     fila.py ver [job-id]            estado; sem id, lista os pedidos
     fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o bedKey dela
     fila.py nova-foto job-id        pede outra foto
+    fila.py nova-foto job-id --mesa 110   liga a impressora, move a mesa para Y=110 e fotografa. SÓ sem ninguém mexendo nela
     fila.py aquecer job-id          SÓ se a pessoa pedir: liga e aquece o bico para carregar o filamento (até 15 min)
     fila.py confirmar job-id bedKey SÓ depois de a pessoa ver essa foto e mandar imprimir
     fila.py cancelar job-id
@@ -50,7 +51,9 @@ def main():
     p = sub.add_parser("foto")
     p.add_argument("id")
     p.add_argument("saida")
-    sub.add_parser("nova-foto").add_argument("id")
+    p = sub.add_parser("nova-foto")
+    p.add_argument("id")
+    p.add_argument("--mesa", type=int, choices=range(0, 221), metavar="Y", help="posição da mesa em mm, 0 a 220")
     sub.add_parser("aquecer").add_argument("id")
     p = sub.add_parser("confirmar")
     p.add_argument("id")
@@ -95,7 +98,7 @@ def main():
             f.write(r.read())
         print(j["bedKey"])
     else:
-        body = {"nova-foto": {"status": "ready"}, "aquecer": {"status": "heat_requested"}, "cancelar": {"status": "cancelled"},
+        body = {"nova-foto": {"status": "ready", **({"note": f"mesa-y={a.mesa}"} if getattr(a, "mesa", None) is not None else {})}, "aquecer": {"status": "heat_requested"}, "cancelar": {"status": "cancelled"},
                 "confirmar": {"status": "confirmed", "bedKey": getattr(a, "bedKey", None)}}[a.cmd]
         print(api(f"/jobs/{a.id}", "PATCH", body)["status"])
 
