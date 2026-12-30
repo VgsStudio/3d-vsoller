@@ -403,6 +403,18 @@ pq.tick()
 assert calls == ["/hook/light"], calls
 octo["state"] = "Operational"
 
+# photos during a night print: the lamp is asked for before each one, and again if one comes out dark
+os.environ.update(OCTOPRINT_API_KEY="o", VSOLLER_3D_API_KEY="k", VSOLLER_3D_API_BASE=base, HA_WEBHOOK_LIGHT=base + "/hook/light")
+import pi_agent as pa  # noqa: E402
+
+pa.OCTOPRINT_BASE, pa.site_request = base, lambda *a: {"uploadUrl": base + "/s3/live.jpg", "key": "live.jpg"}
+for night, lit, asked in ((True, True, 1), (True, True, 1), (True, False, 2), (False, False, 0)):
+    pa.is_night, octo["light"] = (lambda n: lambda: n)(night), lit
+    calls.clear()
+    pa.upload_photo("p")
+    assert calls == ["/hook/light"] * asked, (night, lit, calls)
+octo["light"] = True
+
 # PC sync: inside the root, once, never overwriting
 sp.API, os.environ["VSOLLER_3D_API_KEY"] = base, "k"
 root = tmp + "/3D"

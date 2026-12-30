@@ -66,6 +66,7 @@ STATE_FILE = os.path.expanduser("~/.vsoller3d_agent_state.json")
 POLL_INTERVAL = 5  # seconds
 PHOTO_INTERVAL = 60  # seconds between webcam snapshots while printing
 LIGHT_WEBHOOK = _env.get("HA_WEBHOOK_LIGHT")  # same lamp print_queue.py uses, it goes off by itself
+DARK = 20000  # bytes, same limit as print_queue.py: a smaller snapshot was taken in the dark
 NIGHT = (18, 6)  # Brasília time, from/to hour: photos need the lamp
 
 
@@ -209,8 +210,13 @@ def light_for_photo():
 
 
 def upload_photo(site_id):
-    light_for_photo()
+    light_for_photo()  # every photo, not only the first: the lamp goes off by itself after a while
     img = octoprint_get_binary("/webcam/?action=snapshot")
+    if len(img) < DARK and is_night():  # it may have gone off between the request and the photo
+        light_for_photo()
+        img = octoprint_get_binary("/webcam/?action=snapshot")
+        if len(img) < DARK:
+            log("photo still dark with the lamp requested twice")
     created = site_request(
         "POST",
         f"/prints/{site_id}/upload-url",
