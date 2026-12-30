@@ -19,7 +19,7 @@ import print_queue as pq  # noqa: E402
 import sincronizar_pasta as sp  # noqa: E402
 
 files, calls = {}, []
-octo = {"state": "Offline", "file": None, "plug_works": True, "nozzle": 25, "blank_temps": 0}
+octo = {"state": "Offline", "file": None, "plug_works": True, "nozzle": 25, "blank_temps": 0, "light": True}
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -36,7 +36,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
             else:
                 out = files[url.path[4:]]
         elif url.path == "/webcam/":
-            out = b"\xff\xd8" + b"x" * 5000
+            out = b"\xff\xd8" + b"x" * (30000 if octo["light"] else 9000)
         elif url.path.startswith("/hook/"):
             calls.append(url.path)
             if url.path == "/hook/power" and octo["plug_works"]:
@@ -239,6 +239,14 @@ pq.tick()
 assert calls == ["/hook/light"], calls
 fila("nova-foto", j, "--mesa", "300", ok=False)
 fila("cancelar", j)
+
+# lamp broken at night: a black photo never gets to the confirmation
+octo["light"] = False
+calls.clear()
+j = fila("enviar", gcode, model, "--filamento", "fil-pla-branco", "--titulo", "E")
+pq.tick()
+assert status(j) == "failed" and calls == ["/hook/light"] * 2, (status(j), calls)
+octo["light"] = True
 
 # PC sync: inside the root, once, never overwriting
 sp.API, os.environ["VSOLLER_3D_API_KEY"] = base, "k"

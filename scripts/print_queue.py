@@ -37,6 +37,7 @@ READY_TIMEOUT = 240
 HEAT_MAX_AGE = 15 * 60
 MAX_NOZZLE = 250
 MAX_Y = 220
+DARK = 20000  # bytes: this webcam's snapshots are 25-58 kB with the lamp on and under 18 kB in the dark
 BUSY = ("Printing", "Paus", "Resuming", "Starting", "Finishing", "Cancelling")
 
 env = {}
@@ -131,12 +132,17 @@ def prepare(job):
     fetch(job["gcodeUrl"], os.path.join(job_dir(job), job["gcodeName"]), job["gcodeMd5"])
     fetch(job["modelUrl"], os.path.join(job_dir(job), job["modelName"]), job["modelMd5"])
     move_bed(job)
-    webhook("HA_WEBHOOK_LIGHT")
-    time.sleep(6)  # lamp on + camera exposure
-    with urllib.request.urlopen(WEBCAM, timeout=20) as resp:
-        photo = resp.read()
+    for _ in range(2):
+        webhook("HA_WEBHOOK_LIGHT")
+        time.sleep(6)  # lamp on + camera exposure
+        with urllib.request.urlopen(WEBCAM, timeout=20) as resp:
+            photo = resp.read()
+        if len(photo) >= DARK:
+            break
     if len(photo) < 1000:
         raise JobError("a câmera da impressora não mandou imagem")
+    if len(photo) < DARK:  # nobody can confirm an empty bed on a black photo
+        raise JobError("a foto da mesa saiu escura mesmo com a luz ligada; acenda a luz do sótão e peça de novo")
     up = site(f"/jobs/{job['id']}/bed-upload", "POST", {})
     put = urllib.request.Request(up["uploadUrl"], data=photo, method="PUT", headers={"Content-Type": "image/jpeg"})
     with urllib.request.urlopen(put, timeout=60):

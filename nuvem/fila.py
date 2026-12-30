@@ -6,6 +6,7 @@
     fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o bedKey dela
     fila.py nova-foto job-id        pede outra foto
     fila.py nova-foto job-id --mesa 110   liga a impressora, move a mesa para Y=110 e fotografa. SÓ sem ninguém mexendo nela
+    fila.py ao-vivo print-id foto.jpg     última foto da impressão em andamento (print-id = printId de "ver")
     fila.py aquecer job-id          SÓ se a pessoa pedir: liga e aquece o bico para carregar o filamento (até 15 min)
     fila.py confirmar job-id bedKey SÓ depois de a pessoa ver essa foto e mandar imprimir
     fila.py cancelar job-id
@@ -23,6 +24,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fatiar import check, grams  # noqa: E402
 
+DARK = 20000  # bytes; as fotos dessa câmera têm 25 a 58 kB com luz e menos de 18 kB no escuro
 API = os.environ.get("VSOLLER_3D_API_BASE", "https://api.3d.vsoller.com.br")
 
 
@@ -37,6 +39,14 @@ def api(path, method="GET", payload=None):
         sys.exit(f"API {exc.code}: {exc.read().decode(errors='replace')[:300]}")
 
 
+def save_photo(url, path):
+    with urllib.request.urlopen(url, timeout=60) as r, open(path, "wb") as f:
+        data = r.read()
+        f.write(data)
+    if len(data) < DARK:
+        print("ATENÇÃO: foto escura. Não serve para o ok nem para acompanhar: peça à pessoa para acender a luz.", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -49,6 +59,9 @@ def main():
     p.add_argument("--pasta", default="", help="onde guardar na pasta 3D do PC, ex.: GADGETS/Suporte")
     sub.add_parser("ver").add_argument("id", nargs="?")
     p = sub.add_parser("foto")
+    p.add_argument("id")
+    p.add_argument("saida")
+    p = sub.add_parser("ao-vivo")
     p.add_argument("id")
     p.add_argument("saida")
     p = sub.add_parser("nova-foto")
@@ -94,9 +107,14 @@ def main():
         j = api(f"/jobs/{a.id}")
         if not j.get("bedPhotoUrl"):
             sys.exit(f"ainda sem foto (estado: {j['status']})")
-        with urllib.request.urlopen(j["bedPhotoUrl"], timeout=60) as r, open(a.saida, "wb") as f:
-            f.write(r.read())
+        save_photo(j["bedPhotoUrl"], a.saida)
         print(j["bedKey"])
+    elif a.cmd == "ao-vivo":
+        p = api(f"/prints/{a.id}")
+        print(p["status"], f"{p.get('progressPercent') or 0}%", f"bico {p.get('nozzleTemp')}", f"mesa {p.get('bedTemp')}")
+        if not p.get("photos"):
+            sys.exit("ainda sem foto")
+        save_photo("https://3d.vsoller.com.br/" + p["photos"][-1], a.saida)
     else:
         body = {"nova-foto": {"status": "ready", **({"note": f"mesa-y={a.mesa}"} if getattr(a, "mesa", None) is not None else {})}, "aquecer": {"status": "heat_requested"}, "cancelar": {"status": "cancelled"},
                 "confirmar": {"status": "confirmed", "bedKey": getattr(a, "bedKey", None)}}[a.cmd]

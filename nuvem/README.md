@@ -14,6 +14,8 @@ nuvem (fatiar.py) -> fila.py enviar -> API /jobs + S3 privado -> print_queue.py 
 - **Nada imprime sem o ok dele**, dado depois de ver a foto da mesa e de pôr o filamento. O pedido original não vale como ok.
 - **O filamento costuma ficar fora da impressora**, e não há sensor. Todo pedido de ok diz o material, a cor e as gramas,
   e pergunta se o filamento está no lugar e se a mesa está vazia.
+- **Das 18h às 6h, luz acesa em toda foto**, antes e durante a impressão. O Raspberry acende e recusa foto da mesa escura; se
+  ainda assim sair escura, peça a ele para acender a luz antes de seguir. Escreva isso também no pedido de ok.
 - Colocar o filamento e tirar a peça são os únicos passos manuais. O notebook fica desligado: nada pode depender dele.
 - Responda em português.
 
@@ -42,6 +44,8 @@ deixe em branco; se for conta sua, use `--estimativa`. Em rolo estimado, a API d
 6. Só com o ok dele para **essa** foto: `fila.py confirmar <id> <bedKey>`. A foto vale 30 min e o ok, 10 min. Se passar,
    `fila.py nova-foto <id>` e pergunte de novo.
 7. `fila.py ver <id>`: `started` = começou; `failed` traz o motivo em `error`.
+
+Para acompanhar: `fila.py ao-vivo <printId> foto.jpg` (foto nova a cada minuto, mais ou menos; avisa se saiu escura).
 
 Durante a impressão, o Home Assistant manda o andamento para o iPhone dele e, no fim, desliga a tomada depois de esfriar.
 
