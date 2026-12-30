@@ -16,6 +16,7 @@ import sys
 
 import bpy
 from mathutils import Euler, Matrix, Vector
+from PIL import Image, ImageChops
 
 from estudio import add, area_light, load, paint, shoot, table
 
@@ -33,6 +34,20 @@ def stand(item: dict, folder: str) -> None:
     high = Vector([max(p[k] for p in points) for k in range(3)])
     x, y = item["at"]
     piece.location = (x - (low.x + high.x) / 2, y - (low.y + high.y) / 2, item.get("lift", 0) - low.z)
+
+
+def fade(path: str, left: bool = True, right: bool = True) -> None:
+    """Fades the bottom and the sides into the page. Done here, not with a CSS mask, so the swipe has less to draw."""
+    image = Image.open(path).convert("RGBA")
+    w, h = image.size
+    across = [min(1, x / (0.05 * w) if left else 1, (w - 1 - x) / (0.05 * w) if right else 1) for x in range(w)]
+    down = [min(1, (h - 1 - y) / (0.14 * h)) for y in range(h)]
+    sides, bottom = Image.new("L", (w, 1)), Image.new("L", (1, h))
+    sides.putdata([round(255 * a) for a in across])
+    bottom.putdata([round(255 * a) for a in down])
+    mask = ImageChops.multiply(sides.resize((w, h)), bottom.resize((w, h)))
+    image.putalpha(ImageChops.multiply(image.getchannel("A"), mask))
+    image.save(path, quality=90, method=6)
 
 
 def render(scene_file: str, out: str, width: int) -> None:
@@ -54,6 +69,7 @@ def render(scene_file: str, out: str, width: int) -> None:
     camera.location = target + direction * 19.4
     camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
     shoot(out, width, round(width * RATIO), SAMPLES if width >= WIDTH else 12)
+    fade(out)
 
 
 if __name__ == "__main__":

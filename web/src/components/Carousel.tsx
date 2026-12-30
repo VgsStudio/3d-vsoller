@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import group from "../assets/grupo.webp";
 import figures from "../assets/figuras.webp";
 import useful from "../assets/uteis.webp";
 
-// Made with nuvem/estudio_grupo.py, all 2000 x 840.
+// Made with nuvem/estudio_grupo.py, all 2000 x 840, with the edges already faded.
 const SCENES = [
   { src: group, alt: "Suporte, caixa, cavalo, urso de gorro, jaqueta amarela e Cristo Redentor impressos em 3D" },
   { src: figures, alt: "Nossa Senhora Aparecida, corvo, fantasminha Kiro, ganso e barquinho impressos em 3D" },
@@ -22,6 +22,10 @@ export function Carousel() {
   };
   // On a phone a scene is wider than the screen: open on its middle, not on its left edge.
   useLayoutEffect(() => show(0, "instant"), []);
+  // Decode every scene ahead of time, so none of them holds up the first swipe.
+  useEffect(() => {
+    track.current?.querySelectorAll("img").forEach((img) => void img.decode().catch(() => undefined));
+  }, []);
 
   const onScroll = () => {
     const el = track.current;
