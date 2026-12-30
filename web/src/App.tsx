@@ -17,6 +17,7 @@ function App() {
   return (
     <PrintsProvider>
       <header>
+        <NavLink to="/" className="brand" aria-label="Início">🤓</NavLink>
         <nav>
           <NavLink to="/" end>Peças</NavLink>
           <NavLink to="/filamentos">Filamentos</NavLink>
