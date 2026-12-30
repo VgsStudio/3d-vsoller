@@ -12,6 +12,7 @@ from . import store
 
 TEXT = {"material", "color", "hex", "brand", "note", "buyUrl", "image"}
 MATERIALS = {"PLA", "PETG"}  # the ones with a slicing profile (nuvem/fatiar.py)
+WASTE = 1.1  # on spools nobody weighed, 10% more than the prints used: purges, cut-offs, failures without grams
 
 
 class Invalid(Exception):
@@ -76,6 +77,8 @@ def _view(row, prints):
     since = float(out["measuredAt"] or 0)
     used = sum(_grams(p) for p in prints if p.get("filamentId") == row["id"] and _started(p) >= since)
     out["usedGrams"] = round(used, 1)
+    if out["estimated"]:
+        used *= WASTE
     known = out["measuredGrams"]
     out["remainingGrams"] = None if known is None else round(max(0, float(known) - used), 1)
     for private in ("hidden", "category"):

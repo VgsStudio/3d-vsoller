@@ -36,6 +36,12 @@ for _ in range(2):  # the same ending reported twice is discounted once
     store.update_print(new["id"], {"status": "cancelled"})
 assert spool()["remainingGrams"] == 450
 
+# an estimated spool also loses 10% of what is printed; a weighed one does not
+call("PATCH", "/filaments/fil-pla-branco", {"measuredGrams": 500, "estimated": True})
+assert spool()["remainingGrams"] == 445 and spool()["usedGrams"] == 50
+call("PATCH", "/filaments/fil-pla-branco", {"measuredGrams": 500})
+assert spool()["remainingGrams"] == 450
+
 # color unknown, or PETG in a PLA color: linked to nothing
 gray = store.new_print({"title": "Copo PETG branco", "material": "PETG", "status": "completed", "filamentGrams": 9, "startedAt": later})
 assert call("GET", "/prints/" + gray["id"])[1]["filamentId"] is None
