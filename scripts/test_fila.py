@@ -43,6 +43,10 @@ class Fake(http.server.BaseHTTPRequestHandler):
             out = b"\xff\xd8" + b"x" * (30000 if octo["light"] else 9000)
         elif url.path.startswith("/hook/"):
             calls.append(url.path)
+            if url.path == "/hook/light" and octo.get("expiring"):  # request ignored, then the 60 s run out
+                octo.update(expiring=False, light=False)
+            elif url.path == "/hook/light" and octo.get("lamp_ok"):
+                octo["light"] = True
             if url.path == "/hook/power" and octo["plug_works"]:
                 octo["state"] = "Operational"
         elif url.path == "/api/job":
@@ -413,7 +417,13 @@ for night, lit, asked in ((True, True, 1), (True, True, 1), (True, False, 2), (F
     calls.clear()
     pa.upload_photo("p")
     assert calls == ["/hook/light"] * asked, (night, lit, calls)
-octo["light"] = True
+# the lamp's 60 s run out right after an ignored request: the second one lights it, during the print and for the bed photo
+pa.is_night, sent = lambda: True, lambda: len(files["live.jpg"])
+for shoot in (lambda: (pa.upload_photo("p"), sent())[1], lambda: len(pq.snapshot())):
+    octo.update(light=True, expiring=True, lamp_ok=True)
+    calls.clear()
+    assert shoot() >= pa.DARK and calls == ["/hook/light"] * 2, calls
+octo.update(light=True, lamp_ok=False)
 
 # PC sync: inside the root, once, never overwriting
 sp.API, os.environ["VSOLLER_3D_API_KEY"] = base, "k"

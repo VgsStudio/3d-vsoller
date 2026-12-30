@@ -212,7 +212,8 @@ def light_for_photo():
 def upload_photo(site_id):
     light_for_photo()  # every photo, not only the first: the lamp goes off by itself after a while
     img = octoprint_get_binary("/webcam/?action=snapshot")
-    if len(img) < DARK and is_night():  # it may have gone off between the request and the photo
+    if len(img) < DARK and is_night():  # Home Assistant turns the lamp off after 60 s and ignores
+        # requests until then, so it may have gone off right after this one: now a new request works
         light_for_photo()
         img = octoprint_get_binary("/webcam/?action=snapshot")
         if len(img) < DARK:

@@ -62,7 +62,8 @@ deixe em branco; se for conta sua, use `--estimativa`. Em rolo estimado, a API d
 6. A foto vale 30 min e o ok, 10 min. Se passar, `fila.py nova-foto <id>` e mande o link de novo.
 7. `fila.py ver <id>`: `started` = começou; `failed` traz o motivo em `error`.
 
-Para acender a luz a qualquer hora, também durante a impressão: `fila.py luz`. É a única coisa que o Claude liga sozinho.
+Para acender a luz a qualquer hora, também durante a impressão: `fila.py luz`. O Home Assistant apaga
+depois de 60 s, ou deixa como está se ela já estava acesa. É a única coisa que o Claude liga sozinho.
 
 Para acompanhar: `fila.py ao-vivo <printId> foto.jpg` (foto nova a cada minuto, mais ou menos; avisa se saiu escura).
 

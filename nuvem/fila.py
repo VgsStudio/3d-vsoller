@@ -6,7 +6,7 @@
     fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o link onde a pessoa dá o ok
     fila.py nova-foto job-id        pede outra foto
     fila.py ao-vivo print-id foto.jpg     última foto da impressão em andamento (print-id = printId de "ver")
-    fila.py luz                     acende a luz do sótão, a qualquer hora, também durante a impressão
+    fila.py luz                     acende a luz do sótão por 60 s, a qualquer hora, também durante a impressão
     fila.py cancelar job-id
 
 Imprimir, aquecer e mover a mesa não têm comando: só a pessoa, com Face ID, no link que "foto" mostra. O Raspberry confere.
