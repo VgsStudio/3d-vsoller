@@ -38,14 +38,15 @@ def _rows():
 
 
 def _match(item, rows):
-    """The spool a print used: the one it names, else the only active one whose material and color are in its texts."""
+    """The spool a print used: the one it names, else the only one whose material and color are in its texts,
+    active ones first (a finished spool keeps its pieces)."""
     if item.get("filamentId"):
         return item["filamentId"]
     material = _words(item.get("material"))
     text = _words(" ".join(str(item.get(k) or "") for k in ("title", "material", "stlKey", "description")))
-    found = [r["id"] for r in rows
-             if r.get("active", True) and _words(r["material"]) <= material and _words(r["color"]) <= text]
-    return found[0] if len(found) == 1 else None
+    found = [r for r in rows if _words(r["material"]) <= material and _words(r["color"]) <= text]
+    found = [r for r in found if r.get("active", True)] or found
+    return found[0]["id"] if len(found) == 1 else None
 
 
 def link(prints):
