@@ -16,6 +16,8 @@ export interface Filament {
   /** false = this spool is over. */
   active?: boolean;
   note?: string;
+  /** Reais paid for the spool, null when unknown. */
+  price?: number | null;
   buyUrl?: string;
 }
 

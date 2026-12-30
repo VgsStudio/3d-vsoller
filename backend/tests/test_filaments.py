@@ -47,6 +47,10 @@ call("PATCH", "/filaments/fil-pla-branco", {"active": False})
 assert call("GET", "/prints/" + old["id"])[1]["filamentId"] == "fil-pla-branco"
 call("PATCH", "/filaments/fil-pla-branco", {"active": True})
 
+assert call("PATCH", "/filaments/fil-pla-branco", {"price": 0})[0] == 409
+call("PATCH", "/filaments/fil-pla-branco", {"price": 88.33})
+assert spool()["price"] == 88.33 and spool()["remainingGrams"] == 450 and spool("fil-petg-preto")["price"] is None
+
 # color unknown, or PETG in a PLA color: linked to nothing
 gray = store.new_print({"title": "Copo PETG branco", "material": "PETG", "status": "completed", "filamentGrams": 9, "startedAt": later})
 assert call("GET", "/prints/" + gray["id"])[1]["filamentId"] is None
