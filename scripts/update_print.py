@@ -15,7 +15,7 @@ Examples
 --------
 Create a print:
     python update_print.py create --title "Chaveiro AWS 30mm" \\
-        --material PLA --printer "Ender 3 V3" --status printing \\
+        --material PLA --printer "Ender 3 V2" --status printing \\
         --started-at 2026-08-17T11:46:00
 
 Update progress while printing:
@@ -128,7 +128,7 @@ def cmd_create(args):
         "status": args.status,
         "material": args.material or "",
         "dimensions": args.dimensions or "",
-        "printer": args.printer or "Ender 3 V3",
+        "printer": args.printer or "Ender 3 V2",
         "filamentGrams": args.grams,
         "progressPercent": args.progress,
         "startedAt": args.started_at,

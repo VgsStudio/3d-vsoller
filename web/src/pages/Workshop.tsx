@@ -18,9 +18,9 @@ export function Workshop() {
   return (
     <>
       <div className="printer">
-        <img src={printerPhoto} alt="Ender 3 V3 do Vitor, com sonda 3D Touch e webcam" />
+        <img src={printerPhoto} alt="Ender 3 V2 do Vitor, com sonda 3D Touch e webcam" />
         <div>
-          <h1>Ender 3 V3</h1>
+          <h1>Ender 3 V2</h1>
           <p>
             Controlada de longe pelo OctoPrint num Raspberry Pi, com sonda 3D Touch para nivelar a mesa e webcam para
             acompanhar. As peças são modeladas em CadQuery e OpenSCAD e fatiadas no CuraEngine. O histórico entra aqui
