@@ -106,7 +106,7 @@ def new_print(data: dict) -> dict:
         "progressPercent": _to_decimal(data.get("progressPercent", 0)),
         "material": data.get("material", ""),
         "filamentGrams": _to_decimal(data.get("filamentGrams", 0)),
-        "printer": data.get("printer", "Ender 3 V3"),
+        "printer": data.get("printer", "Ender 3 V2"),
         "startedAt": _utc(data.get("startedAt")),
         "finishedAt": _utc(data.get("finishedAt")),
         "durationSeconds": _to_decimal(data.get("durationSeconds")),

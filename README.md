@@ -1,6 +1,6 @@
 # 3D · Vitor Soller
 
-Central pública (só leitura) do que acontece na minha Ender 3 V3 — `3d.vsoller.com.br`. Timeline com
+Central pública (só leitura) do que acontece na minha Ender 3 V2 — `3d.vsoller.com.br`. Timeline com
 impressões, problemas de hardware e manutenções, mais recente primeiro. Repositório público, sem
 nenhuma informação sensível versionada (chave de admin fica só em segredo do GitHub Actions / `.env`
 local, nunca no código).
