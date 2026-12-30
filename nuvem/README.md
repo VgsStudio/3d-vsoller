@@ -14,7 +14,8 @@ nuvem (fatiar.py) -> fila.py enviar -> API /jobs + S3 privado -> print_queue.py 
 - **Nada imprime sem o ok dele**, dado depois de ver a foto da mesa e de pôr o filamento. O pedido original não vale como ok.
 - **O filamento costuma ficar fora da impressora**, e não há sensor. Todo pedido de ok diz o material, a cor e as gramas,
   e pergunta se o filamento está no lugar e se a mesa está vazia.
-- **Das 18h às 6h, luz acesa em toda foto**, antes e durante a impressão. O Raspberry acende e recusa foto da mesa escura; se
+- **Das 18h às 6h, luz acesa em toda foto**, antes e durante a impressão. Ela acende só para a foto, nunca o tempo
+  todo. O Raspberry acende e recusa foto da mesa escura; se
   ainda assim sair escura, peça a ele para acender a luz antes de seguir. Escreva isso também no pedido de ok.
 - Colocar o filamento e tirar a peça são os únicos passos manuais. O notebook fica desligado: nada pode depender dele.
 - Responda em português.
@@ -30,7 +31,7 @@ página `/ok`, e quem confere é o Raspberry (`scripts/approval.py`), que só gu
 | O ok vale para aquela foto, aquele arquivo e uma vez só; o de aquecer não imprime | Raspberry |
 | Ok para imprimir depois de carregar o filamento | Raspberry pede outra assinatura com o bico quente |
 | Foto da mesa clara, e luz acesa ao começar, a qualquer hora | Raspberry recusa |
-| Luz antes de cada foto durante a impressão, das 18h às 6h | `pi_agent.py` acende; se a lâmpada falhar, a foto sai escura e `ao-vivo` avisa |
+| Das 18h às 6h, durante a impressão, luz só para a foto, a cada 5 min | `pi_agent.py` acende; se a lâmpada falhar, a foto sai escura e `ao-vivo` avisa |
 | Arquivo que sai da mesa, sem `G29` ou quente demais | Raspberry recusa, além do `fatiar.py` |
 | Mesa inteira e vazia, filamento certo, ninguém mexendo | **só o Vitor**, que marca isso antes de assinar: não há sensor |
 
@@ -62,10 +63,10 @@ deixe em branco; se for conta sua, use `--estimativa`. Em rolo estimado, a API d
 6. A foto vale 30 min e o ok, 10 min. Se passar, `fila.py nova-foto <id>` e mande o link de novo.
 7. `fila.py ver <id>`: `started` = começou; `failed` traz o motivo em `error`.
 
-Para acender a luz a qualquer hora, também durante a impressão: `fila.py luz`. O Home Assistant apaga
+Para acender a luz a qualquer hora, também durante a impressão, com uma foto junto: `fila.py luz`. O Home Assistant apaga
 depois de 60 s, ou deixa como está se ela já estava acesa. É a única coisa que o Claude liga sozinho.
 
-Para acompanhar: `fila.py ao-vivo <printId> foto.jpg` (foto nova a cada minuto, mais ou menos; avisa se saiu escura).
+Para acompanhar: `fila.py ao-vivo <printId> foto.jpg` (foto nova a cada minuto, ou a cada 5 das 18h às 6h; avisa se saiu escura).
 
 Durante a impressão, o Home Assistant manda o andamento para o iPhone dele e, no fim, desliga a tomada depois de esfriar.
 

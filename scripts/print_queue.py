@@ -330,6 +330,7 @@ def light_on_request():
     try:
         if site("/light")["wanted"]:
             webhook("HA_WEBHOOK_LIGHT")
+            open(os.path.join(STAGE, "photo-now"), "w").close()  # pi_agent.py: a photo while the lamp is on
             site("/light", "POST", {"lit": True})
             log("light on, as requested")
     except (urllib.error.URLError, OSError, KeyError) as exc:  # the lamp never holds up the queue

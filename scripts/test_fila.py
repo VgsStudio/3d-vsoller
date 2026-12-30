@@ -404,7 +404,7 @@ calls.clear()
 pq.site("/light", "POST", {})
 pq.tick()
 pq.tick()
-assert calls == ["/hook/light"], calls
+assert calls == ["/hook/light"] and os.path.isfile(pq.STAGE + "/photo-now"), calls
 octo["state"] = "Operational"
 
 # photos during a night print: the lamp is asked for before each one, and again if one comes out dark
@@ -412,6 +412,10 @@ os.environ.update(OCTOPRINT_API_KEY="o", VSOLLER_3D_API_KEY="k", VSOLLER_3D_API_
 import pi_agent as pa  # noqa: E402
 
 pa.OCTOPRINT_BASE, pa.site_request = base, lambda *a: {"uploadUrl": base + "/s3/live.jpg", "key": "live.jpg"}
+# at night the lamp is off most of the time: a photo every 5 min, or right away when the light was asked for
+pa.PHOTO_NOW, noon, night = pq.STAGE + "/photo-now", 15 * 3600, 24 * 3600  # 12h and 21h in Brasília
+assert pa.photo_due(night - 10, night) and not pa.photo_due(night - 10, night)
+assert not pa.photo_due(night - 299, night) and pa.photo_due(night - 300, night) and pa.photo_due(noon - 60, noon)
 for night, lit, asked in ((True, True, 1), (True, True, 1), (True, False, 2), (False, False, 0)):
     pa.is_night, octo["light"] = (lambda n: lambda: n)(night), lit
     calls.clear()

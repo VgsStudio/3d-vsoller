@@ -65,6 +65,8 @@ if not OCTOPRINT_API_KEY or not SITE_API_KEY:
 STATE_FILE = os.path.expanduser("~/.vsoller3d_agent_state.json")
 POLL_INTERVAL = 5  # seconds
 PHOTO_INTERVAL = 60  # seconds between webcam snapshots while printing
+NIGHT_PHOTO_INTERVAL = 5 * 60  # each one lights the lamp for 60 s, and Vitor does not want it on all the time
+PHOTO_NOW = os.path.expanduser("~/print_queue/photo-now")  # left by print_queue.py when Claude asks for the light
 LIGHT_WEBHOOK = _env.get("HA_WEBHOOK_LIGHT")  # same lamp print_queue.py uses, it goes off by itself
 DARK = 20000  # bytes, same limit as print_queue.py: a smaller snapshot was taken in the dark
 NIGHT = (18, 6)  # Brasília time, from/to hour: photos need the lamp
@@ -195,6 +197,13 @@ def find_existing_printing_entry():
 def is_night(now=None):
     hour = time.gmtime((now or time.time()) - 3 * 3600).tm_hour  # Brasília is UTC-3 all year
     return hour >= NIGHT[0] or hour < NIGHT[1]
+
+
+def photo_due(last, now):
+    if os.path.isfile(PHOTO_NOW):
+        os.remove(PHOTO_NOW)
+        return True
+    return now - last >= (NIGHT_PHOTO_INTERVAL if is_night(now) else PHOTO_INTERVAL)
 
 
 def light_for_photo():
@@ -440,7 +449,7 @@ def tick(state):
                 log(traceback.format_exc())
             save_state(state)
 
-        if now - state.get("last_photo", 0) >= PHOTO_INTERVAL:
+        if photo_due(state.get("last_photo", 0), now):
             try:
                 upload_photo(state["site_id"])
                 state["last_photo"] = now
