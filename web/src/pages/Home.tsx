@@ -4,10 +4,10 @@ import { usePrints } from "../api/usePrints";
 import { mediaUrl } from "../api/client";
 import type { Print } from "../types";
 import { filamentIdOf, filamentName, safeHex } from "../data/filaments";
+import { Carousel } from "../components/Carousel";
 import { FilamentCard } from "../components/FilamentCard";
 import { PrintCard } from "../components/PrintCard";
 import { Model } from "../components/Model";
-import group from "../assets/grupo.webp";
 import { cleanTitle, formatGrams } from "../utils/format";
 
 const isPiece = (p: Print) => (p.category ?? "print") === "print";
@@ -77,7 +77,7 @@ export function Home() {
       ) : (
         <div className="hero">
           <h1>Coisas que saíram da minha impressora</h1>
-          <img src={group} alt="Suporte, caixa, cavalo, urso de gorro, jaqueta amarela e Cristo Redentor impressos em 3D" width="2000" height="840" />
+          <Carousel />
         </div>
       )}
 

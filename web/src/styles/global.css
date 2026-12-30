@@ -35,7 +35,20 @@ footer { padding-block: 40px; color: var(--soft); text-align: center; }
 .empty { padding-block: 96px; color: var(--soft); text-align: center; }
 
 .hero { padding: 0; }
-.hero img { width: 100%; height: auto; margin-top: -3%; -webkit-mask: linear-gradient(#000 86%, #0000); mask: linear-gradient(#000 86%, #0000); }
+.track { position: relative; display: flex; margin-top: -3%; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; -webkit-mask: linear-gradient(#000 86%, #0000); mask: linear-gradient(#000 86%, #0000); }
+.track::-webkit-scrollbar { display: none; }
+.scene { position: relative; flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; }
+.scene img { width: 100%; height: auto; }
+/* Each scene has its own shadows, so they fade out where two scenes meet. */
+.scene:not(:last-child) img { -webkit-mask: linear-gradient(270deg, #0000, #000 5%); mask: linear-gradient(270deg, #0000, #000 5%); }
+.scene:not(:first-child) img { -webkit-mask: linear-gradient(90deg, #0000, #000 5%); mask: linear-gradient(90deg, #0000, #000 5%); }
+.scene:not(:first-child):not(:last-child) img { -webkit-mask: linear-gradient(90deg, #0000, #000 5%, #000 95%, #0000); mask: linear-gradient(90deg, #0000, #000 5%, #000 95%, #0000); }
+.steps { display: flex; justify-content: center; }
+.steps button { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 22px; cursor: pointer; }
+.steps button:disabled { opacity: 0.25; cursor: default; }
+.steps .step { min-width: 28px; }
+.step::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--soft); opacity: 0.4; transition: opacity 0.3s; }
+.step[aria-current]::before { background: var(--ink); opacity: 1; }
 
 .printing { display: grid; grid-template-columns: 1.5fr 1fr; gap: clamp(20px, 4vw, 64px); align-items: center; margin-top: 16px; }
 .printing > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
@@ -110,8 +123,13 @@ h2.title { margin-block: clamp(64px, 8vw, 120px) 32px; }
 .files a { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 500; }
 
 @media (max-width: 760px) {
-  .hero { overflow: hidden; }
-  .hero img { width: 170%; max-width: none; margin: 8px 0 0 -35%; }
+  .track { margin-top: 8px; }
+  /* A scene is wider than the phone, and a snap area that wide stops anywhere. So the stops are thin marks:
+     where two scenes meet, the middle of each one, and the end of the table. */
+  .scene { flex-basis: 170%; scroll-snap-align: none; }
+  .scene::before, .scene::after { content: ""; position: absolute; top: 0; left: 0; width: 1px; height: 1px; scroll-snap-align: center; scroll-snap-stop: always; }
+  .scene::after { left: 50%; }
+  .track::after { content: ""; flex: 0 0 1px; margin-left: -1px; scroll-snap-align: end; }
   .printing, .printer, .detail { grid-template-columns: minmax(0, 1fr); }
   .stl-viewer { height: 56vh; }
   .filters { justify-content: flex-start; }
@@ -122,4 +140,4 @@ h2.title { margin-block: clamp(64px, 8vw, 120px) 32px; }
   .log > div { grid-column: 1 / -1; grid-row: 2; }
 }
 @media (max-width: 400px) { header { padding-inline: 14px; gap: 10px; } nav { gap: 12px; font-size: 16px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
