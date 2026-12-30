@@ -30,6 +30,7 @@ export function Filaments() {
         {rows.map(({ f, used, pieces }) => (
           <section key={f.id}>
             <FilamentCard filament={f} />
+            {(f.brand || f.note) && <p>{[f.brand, f.note].filter(Boolean).join(", ")}</p>}
             <p>
               {pieces > 0 ? (
                 <Link to={`/?filamento=${f.id}#pecas`}>

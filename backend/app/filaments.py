@@ -12,6 +12,7 @@ from . import store
 
 TEXT = {"material", "color", "hex", "brand", "note", "buyUrl", "image"}
 MATERIALS = {"PLA", "PETG"}  # the ones with a slicing profile (nuvem/fatiar.py)
+WASTE = 1.1  # on spools nobody weighed, 10% more than the prints used: purges, cut-offs, failures without grams
 
 
 class Invalid(Exception):
@@ -37,14 +38,15 @@ def _rows():
 
 
 def _match(item, rows):
-    """The spool a print used: the one it names, else the only active one whose material and color are in its texts."""
+    """The spool a print used: the one it names, else the only one whose material and color are in its texts,
+    active ones first (a finished spool keeps its pieces)."""
     if item.get("filamentId"):
         return item["filamentId"]
     material = _words(item.get("material"))
     text = _words(" ".join(str(item.get(k) or "") for k in ("title", "material", "stlKey", "description")))
-    found = [r["id"] for r in rows
-             if r.get("active", True) and _words(r["material"]) <= material and _words(r["color"]) <= text]
-    return found[0] if len(found) == 1 else None
+    found = [r for r in rows if _words(r["material"]) <= material and _words(r["color"]) <= text]
+    found = [r for r in found if r.get("active", True)] or found
+    return found[0]["id"] if len(found) == 1 else None
 
 
 def link(prints):
@@ -76,6 +78,8 @@ def _view(row, prints):
     since = float(out["measuredAt"] or 0)
     used = sum(_grams(p) for p in prints if p.get("filamentId") == row["id"] and _started(p) >= since)
     out["usedGrams"] = round(used, 1)
+    if out["estimated"]:
+        used *= WASTE
     known = out["measuredGrams"]
     out["remainingGrams"] = None if known is None else round(max(0, float(known) - used), 1)
     for private in ("hidden", "category"):
