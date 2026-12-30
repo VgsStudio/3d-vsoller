@@ -17,7 +17,11 @@ function App() {
   return (
     <PrintsProvider>
       <header>
-        <NavLink to="/" className="brand" aria-label="Início">🤓</NavLink>
+        <NavLink to="/" className="brand" aria-label="Início">
+          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+            <path d="M16 4 28 10 16 16 4 10ZM4 16l12 6 12-6M4 22l12 6 12-6" />
+          </svg>
+        </NavLink>
         <nav>
           <NavLink to="/" end>Peças</NavLink>
           <NavLink to="/filamentos">Filamentos</NavLink>
