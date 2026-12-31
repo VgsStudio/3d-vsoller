@@ -92,12 +92,25 @@ def handle_get(path_params):
     return response(200, filaments.link([item])[0])
 
 
+RESERVED = {"job", "filament", "light"}  # each has its own routes and rules; /prints must not be a way around them
+
+
+def _reserved(print_id, data=None):
+    """True when a /prints write would create, change or delete a queue job, a spool or the lamp request."""
+    if str(print_id or "").startswith("job-") or (data or {}).get("category") in RESERVED:
+        return True
+    item = store.get_print(print_id) if print_id else None
+    return bool(item) and item.get("category") in RESERVED
+
+
 def handle_create(event):
     if not is_authorized(event):
         return error(401, "Unauthorized")
     data = _parse_body(event)
     if not data.get("title"):
         return error(400, "title is required")
+    if _reserved(data.get("id"), data):
+        return error(403, "This record is not managed through /prints")
     item = store.new_print(data)
     return response(201, item)
 
@@ -107,6 +120,8 @@ def handle_update(event, path_params):
         return error(401, "Unauthorized")
     print_id = path_params.get("id")
     data = _parse_body(event)
+    if _reserved(print_id, data):
+        return error(403, "This record is not managed through /prints")
     item = store.update_print(print_id, data)
     if item is None:
         return error(404, "Print not found")
@@ -117,6 +132,8 @@ def handle_delete(event, path_params):
     if not is_authorized(event):
         return error(401, "Unauthorized")
     print_id = path_params.get("id")
+    if _reserved(print_id):
+        return error(403, "This record is not managed through /prints")
     ok = store.delete_print(print_id)
     if not ok:
         return error(404, "Print not found")
@@ -131,5 +148,8 @@ def handle_upload_url(event, path_params):
     kind = data.get("kind", "photo")
     filename = data.get("filename", "file.bin")
     content_type = data.get("contentType", "application/octet-stream")
-    result = media.presigned_upload(print_id, kind, filename, content_type)
+    try:
+        result = media.presigned_upload(print_id, kind, filename, content_type)
+    except media.Invalid as exc:
+        return error(400, str(exc))
     return response(200, result)

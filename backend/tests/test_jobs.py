@@ -1,6 +1,7 @@
 """Run from backend/: python tests/test_jobs.py (needs boto3; no AWS access, the table is faked)."""
 import json
 import os
+import re
 import sys
 
 os.environ.update(TABLE_NAME="t", MEDIA_BUCKET="b", ADMIN_API_KEY="k", AWS_DEFAULT_REGION="us-east-1",
@@ -92,4 +93,23 @@ assert len(call("GET", "/jobs")[1]["items"]) == 1
 assert call("GET", "/jobs/job-nope")[0] == 404
 assert not call("GET", "/light")[1]["wanted"]
 assert call("POST", "/light")[1]["wanted"] and not call("POST", "/light", {"lit": True})[1]["wanted"]
+
+# /prints is not a way around the queue, the spools or the lamp
+table.rows["fil-x"] = {"id": "fil-x", "category": "filament", "hidden": True}
+for m, p, body in (("PATCH", path.replace("/jobs/", "/prints/"), {"status": "confirmed"}), ("DELETE", path.replace("/jobs/", "/prints/"), None),
+                   ("POST", "/prints", {"title": "x", "id": job["id"]}), ("POST", "/prints", {"title": "x", "id": "job-new"}),
+                   ("POST", "/prints", {"title": "x", "category": "job"}), ("PATCH", "/prints/light", {"hidden": False}),
+                   ("PATCH", "/prints/fil-x", {"hidden": False}), ("DELETE", "/prints/fil-x", None), ("POST", "/prints", {"title": "x", "id": "fil-x"})):
+    assert call(m, p, body)[0] == 403, (m, p, body)
+assert table.rows[job["id"]]["status"] == "started" and table.rows["fil-x"]["hidden"]
+assert call("POST", "/prints", {"title": "printer", "id": "printer", "hidden": True})[0] == 201  # pi_agent's heartbeat record
+assert call("PATCH", "/prints/printer", {"nozzleTemp": 20})[0] == 200
+assert call("PATCH", "/prints/p", {"category": "filament"})[0] == 403
+
+# nothing a browser would open as a page goes into media/, which is served on the site's own address
+for ct, code in (("image/jpeg", 200), ("model/stl", 200), ("application/octet-stream", 200), ("text/plain", 200), ("image/webp", 200),
+                 ("text/html", 400), ("image/svg+xml", 400), ("application/xhtml+xml", 400), ("text/javascript", 400), ("image/jpeg\ntext/html", 400), ("", 400)):
+    assert call("POST", "/prints/p/upload-url", {"kind": "photo", "filename": "a.jpg", "contentType": ct})[0] == code, ct
+key = call("POST", "/prints/..%2F.. x/upload-url", {"filename": "../a.jpg", "contentType": "image/jpeg"})[1]["key"]
+assert re.fullmatch(r"media/[A-Za-z0-9_-][A-Za-z0-9_.-]*/photos/[0-9a-f]{8}-[A-Za-z0-9_.-]+", key) and "/../" not in key, key
 print("ok")

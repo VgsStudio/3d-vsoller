@@ -91,6 +91,7 @@ jobs._get_url = lambda k: f"{base}/s3/{k}"
 test_jobs.table.rows.clear()
 
 tmp = tempfile.mkdtemp()
+pq.FILES_FROM = base + "/s3/"
 pq.STAGE, pq.UPLOADS, pq.OCTO, pq.WEBCAM = tmp + "/stage", tmp + "/uploads", base, base + "/webcam/?action=snapshot"
 pq.READY_TIMEOUT, pq.time.sleep = 1, (lambda real: lambda s: real(min(s, 0.05)))(pq.time.sleep)
 os.makedirs(pq.STAGE)
@@ -428,6 +429,22 @@ for shoot in (lambda: (pa.upload_photo("p"), sent())[1], lambda: len(pq.snapshot
     calls.clear()
     assert shoot() >= pa.DARK and calls == ["/hook/light"] * 2, calls
 octo.update(light=True, lamp_ok=False)
+
+# an API that was tampered with cannot make the Raspberry write outside the job's folder (the approvers' list lives nearby)
+octo.update(state="Operational", light=True)
+for field, bad in (("gcodeName", "../../approvers.gcode"), ("modelName", "gcode-ok-" + "0" * 32), ("gcodeName", "pergunta.json"),
+                   ("modelName", "/etc/x.stl"), ("gcodeMd5", "../x")):
+    j = fila("enviar", gcode, model, "--filamento", "fil-pla-branco", "--titulo", "Peça")
+    test_jobs.table.rows[j][field] = bad
+    before = sorted(os.listdir(tmp))
+    pq.tick()
+    assert status(j) == "failed" and "inválido" in test_jobs.table.rows[j]["error"], (field, status(j))
+    assert sorted(os.listdir(tmp)) == before and not os.path.exists(os.path.join(pq.STAGE, j)), field
+good = {"id": "job-0123abcd", "gcodeName": "A_PLA.gcode", "modelName": "a.3mf", "gcodeMd5": "0" * 32, "modelMd5": "1" * 32,
+        "gcodeUrl": base + "/s3/a", "modelUrl": base + "/s3/b"}
+assert pq.well_formed(good)
+for field, bad in (("id", "job-../x"), ("id", "printer"), ("gcodeUrl", "file:///etc/passwd"), ("modelUrl", None), ("gcodeName", ".gcode")):
+    assert not pq.well_formed({**good, field: bad}), (field, bad)
 
 # PC sync: inside the root, once, never overwriting
 sp.API, os.environ["VSOLLER_3D_API_KEY"] = base, "k"
