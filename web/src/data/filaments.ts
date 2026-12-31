@@ -13,9 +13,13 @@ export interface Filament {
   remainingGrams?: number | null;
   /** The amount was estimated, not weighed. */
   estimated?: boolean;
+  /** Little left, nobody knows how many grams. */
+  low?: boolean;
   /** false = this spool is over. */
   active?: boolean;
   note?: string;
+  /** Reais paid for the spool, null when unknown. */
+  price?: number | null;
   buyUrl?: string;
 }
 

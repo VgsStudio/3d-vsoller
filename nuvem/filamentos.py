@@ -5,6 +5,8 @@
     filamentos.py cadastrar PLA Verde "#2E8B57" --marca Voolt3D --cheio 1000 --gramas 1000
     filamentos.py pesar fil-pla-branco 640                gramas de filamento que restam
     filamentos.py pesar fil-pla-branco 840 --carretel 200 peso na balança, com o carretel vazio descontado
+    filamentos.py preco fil-pla-branco 129                reais pagos no rolo (aparece no site)
+    filamentos.py pouco fil-pla-cinza                     resta pouco, sem saber as gramas
     filamentos.py acabou fil-pla-branco
 
 O gasto de cada impressão é descontado sozinho. --estimativa marca um valor que ninguém pesou."""
@@ -17,7 +19,7 @@ from fila import api  # noqa: E402
 
 
 def show(f):
-    left = "quantidade não informada" if f["remainingGrams"] is None else \
+    left = ("resta pouco" if f.get("low") else "quantidade não informada") if f["remainingGrams"] is None else \
         f"{f['remainingGrams']:.0f} g{' (estimativa)' if f['estimated'] else ''}"
     print(f"{f['id']}: {f['material']} {f['color']} {f['brand']}".rstrip(), "-", left if f["active"] else "acabou")
 
@@ -40,6 +42,10 @@ def main():
     p.add_argument("gramas", type=float)
     p.add_argument("--carretel", type=float, default=0)
     p.add_argument("--estimativa", action="store_true")
+    p = sub.add_parser("preco")
+    p.add_argument("id")
+    p.add_argument("reais", type=float)
+    sub.add_parser("pouco").add_argument("id")
     sub.add_parser("acabou").add_argument("id")
     a = ap.parse_args()
 
@@ -52,6 +58,10 @@ def main():
                                         "estimated": a.estimativa}))
     elif a.cmd == "pesar":
         show(api(f"/filaments/{a.id}", "PATCH", {"measuredGrams": a.gramas - a.carretel, "estimated": a.estimativa}))
+    elif a.cmd == "preco":
+        show(api(f"/filaments/{a.id}", "PATCH", {"price": a.reais}))
+    elif a.cmd == "pouco":
+        show(api(f"/filaments/{a.id}", "PATCH", {"low": True}))
     else:
         show(api(f"/filaments/{a.id}", "PATCH", {"active": False, "measuredGrams": 0}))
 

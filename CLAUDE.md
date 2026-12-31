@@ -14,6 +14,7 @@ Responda em português, direto, explicando o porquê quando algo falhar.
 - Mexer em `~/.vsoller3d_approvers` no Raspberry, a lista de quem pode dar o ok, sem ele conferir o código na tela dele.
 - Das 18h às 6h, tirar foto, antes ou durante a impressão, com a luz apagada. A luz acende para a foto e apaga em seguida: ele
   não quer que fique acesa o tempo todo. Se ela não acender com `fila.py luz`, peça a ele para acender **antes** de começar. Foto escura não vale para o ok.
+- Aquecer para trocar filamento com o bico baixo ou no canto: ele sobe e vai para o meio da mesa **antes** de aquecer. A fila já faz.
 - Cortar a energia durante a impressão ou com bico e mesa quentes.
 - Tirar o `G29` de depois do `G28`: sem ele a malha de nivelamento é descartada e a 1ª camada falha.
 - Reaproveitar o offset Z depois de trocar a sonda: precisa calibrar de novo.

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { fetchPrint, mediaUrl } from "../api/client";
 import type { Print } from "../types";
@@ -23,7 +23,7 @@ function sampleMax<T>(items: T[], max: number): T[] {
 
 export function PrintDetail() {
   const { id } = useParams<{ id: string }>();
-  const { filaments } = usePrints();
+  const { filaments, sets } = usePrints();
   const [print, setPrint] = useState<Print | null>(null);
   const [notFound, setNotFound] = useState(false);
 
@@ -52,15 +52,19 @@ export function PrintDetail() {
     if (print) document.title = `${cleanTitle(print.title)}, 3D Vitor Soller`;
   }, [print]);
 
+  const stlUrl = mediaUrl(print?.previewKey ?? print?.stlKey);
+  const color = print ? colorOf(print, filaments) : "";
+  const viewer = useMemo(() => (stlUrl ? [{ url: stlUrl, color }] : []), [stlUrl, color]);
+
   if (notFound) return <div className="empty">Impressão não encontrada.</div>;
   if (!print) return <div className="empty">Carregando…</div>;
 
-  const stlUrl = mediaUrl(print.previewKey ?? print.stlKey);
   const render = stlUrl ? undefined : mediaUrl(print.renderKey);
   const bedPhoto = mediaUrl(print.bedPhotoKey);
   const photos = (print.photos ?? []).map((key) => mediaUrl(key)).filter(Boolean) as string[];
   const allPhotos = sampleMax([render, bedPhoto, ...photos].filter(Boolean) as string[], 6);
   const filament = filaments.find((f) => f.id === filamentIdOf(print));
+  const set = sets.find((one) => one.parts?.some((part) => part.printId === print.id));
   const s = print.settings ?? {};
   const details: [string, string | null | undefined | false | 0][] = [
     ["Material", !filament && print.material],
@@ -84,7 +88,7 @@ export function PrintDetail() {
         {stlUrl && (
           <ErrorBoundary fallback={<p className="empty">O modelo 3D não abriu. Dá para baixar o STL.</p>}>
             <Suspense fallback={<div className="stl-viewer" />}>
-              <StlViewer url={stlUrl} color={colorOf(print, filaments)} />
+              <StlViewer parts={viewer} />
             </Suspense>
           </ErrorBoundary>
         )}
@@ -113,6 +117,12 @@ export function PrintDetail() {
             <div>
               <dt>Filamento</dt>
               <dd><Link to="/filamentos"><i className="dot" style={{ background: filament.hex }} />{filamentName(filament)}</Link></dd>
+            </div>
+          )}
+          {set && (
+            <div>
+              <dt>Conjunto</dt>
+              <dd><Link to={`/conjuntos/${set.id}`} className="link">{cleanTitle(set.title)}</Link></dd>
             </div>
           )}
           {details.map(([label, value]) => !!value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

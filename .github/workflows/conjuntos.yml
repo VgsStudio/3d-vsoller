@@ -1,0 +1,49 @@
+name: Juntar peças que se encaixam
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths: ["nuvem/encaixes.py", "nuvem/conjuntos.py", "nuvem/estudio.py", "nuvem/test_encaixes.py", "nuvem/requisitos-conjuntos.txt", ".github/workflows/conjuntos.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conjuntos-${{ github.event_name == 'pull_request' && github.ref || 'site' }}
+  cancel-in-progress: false
+
+jobs:
+  juntar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"  # the one the bpy package is built for
+
+      - name: Is there anything new?
+        id: new
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then n=test; else n=$(python nuvem/conjuntos.py --pendentes); fi
+          echo "$n"
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        if: steps.new.outputs.count != '0'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libxxf86vm1 libxfixes3 libxrender1
+          pip install -q -r nuvem/requisitos-conjuntos.txt
+
+      - name: Test
+        if: github.event_name == 'pull_request'
+        run: python nuvem/test_encaixes.py --imagem
+
+      - name: Compare and publish
+        if: github.event_name != 'pull_request' && steps.new.outputs.count != '0'
+        env:
+          VSOLLER_3D_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+        run: python nuvem/conjuntos.py

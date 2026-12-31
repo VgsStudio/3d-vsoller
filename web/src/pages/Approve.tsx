@@ -7,7 +7,7 @@ const STATUS: Record<string, string> = {
   uploading: "Recebendo o arquivo.",
   ready: "O Raspberry está tirando a foto da mesa.",
   heat_requested: "Ok recebido. O Raspberry vai aquecer o bico.",
-  heating: "Aquecendo o bico. Leva de 3 a 5 minutos.",
+  heating: "O bico sobe, vai para o meio da mesa e aquece. Leva de 3 a 5 minutos. Não ponha a mão ainda.",
   confirmed: "Ok recebido. O Raspberry está conferindo.",
   starting: "Começando a impressão.",
   started: "Imprimindo.",
