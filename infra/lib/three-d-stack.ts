@@ -129,6 +129,9 @@ export class ThreeDStack extends cdk.Stack {
     httpApi.addRoutes({ path: "/jobs", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST], integration });
     httpApi.addRoutes({ path: "/jobs/{id}", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.PATCH], integration });
     httpApi.addRoutes({ path: "/jobs/{id}/bed-upload", methods: [apigwv2.HttpMethod.POST], integration });
+    // Approval page: the link's token to read, a signature checked by the Raspberry to approve
+    httpApi.addRoutes({ path: "/approvals/{id}", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST], integration });
+    httpApi.addRoutes({ path: "/light", methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST], integration });
     httpApi.addRoutes({ path: "/prints/{id}/upload-url", methods: [apigwv2.HttpMethod.POST], integration });
 
     new route53.ARecord(this, "ApiAliasRecord", {

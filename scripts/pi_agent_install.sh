@@ -1,7 +1,8 @@
 #!/bin/bash
 # Installs pi_agent.py and print_queue.py to run persistently on the Pi via the `pi` user's
 # crontab — no systemd/sudo needed (this account has no passwordless sudo).
-# Run this ON the Pi (after scp'ing both .py to ~/vsoller3d/).
+# Run this ON the Pi, printer idle, after scp'ing scripts/pi_agent.py, print_queue.py, approval.py and nuvem/fatiar.py to
+# ~/vsoller3d/. Public keys of who can approve a print go in ~/.vsoller3d_approvers, one per line (see approval.py).
 #
 # REQUIRES ~/.vsoller3d_agent.env to already exist (chmod 600), containing:
 #   OCTOPRINT_API_KEY=...
@@ -11,6 +12,7 @@
 # Never put real key values in this script or in pi_agent.py — both are
 # committed to a public repo.
 set -euo pipefail
+command -v openssl >/dev/null || { echo "openssl is missing, approvals cannot be checked" >&2; exit 1; }
 
 AGENT_DIR="$HOME/vsoller3d"
 ENV_FILE="$HOME/.vsoller3d_agent.env"
@@ -39,6 +41,7 @@ for SPEC in "pi_agent.py|.vsoller3d_agent.pid|vsoller3d_agent.log" "print_queue.
   echo $! > "$PIDFILE"
 done
 printf '%s\n' "$CRON" | crontab -
+python3 "$AGENT_DIR/approval.py"  # compare with the code the phone shows at https://3d.vsoller.com.br/ok
 
 sleep 3
 for LOG in vsoller3d_agent.log vsoller3d_queue.log; do echo "== $LOG"; tail -3 "$HOME/$LOG"; done

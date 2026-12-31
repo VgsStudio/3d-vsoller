@@ -5,7 +5,7 @@ depois da confirmação da pessoa.
 
 ```
 nuvem (fatiar.py) -> fila.py enviar -> API /jobs + S3 privado -> print_queue.py no Raspberry
-   -> luz acesa, foto da mesa -> pessoa confirma -> tomada ligada (HA) -> OctoPrint imprime
+   -> luz acesa, foto da mesa -> pessoa assina o ok no celular, o Raspberry confere -> tomada ligada (HA) -> OctoPrint imprime
    -> sincronizar_pasta.py baixa modelo e gcode para Documents\3D quando o PC liga
 ```
 
@@ -14,8 +14,32 @@ nuvem (fatiar.py) -> fila.py enviar -> API /jobs + S3 privado -> print_queue.py 
 - **Nada imprime sem o ok dele**, dado depois de ver a foto da mesa e de pôr o filamento. O pedido original não vale como ok.
 - **O filamento costuma ficar fora da impressora**, e não há sensor. Todo pedido de ok diz o material, a cor e as gramas,
   e pergunta se o filamento está no lugar e se a mesa está vazia.
+- **Das 18h às 6h, luz acesa em toda foto**, antes e durante a impressão. Ela acende só para a foto, nunca o tempo
+  todo. O Raspberry acende e recusa foto da mesa escura; se
+  ainda assim sair escura, peça a ele para acender a luz antes de seguir. Escreva isso também no pedido de ok.
 - Colocar o filamento e tirar a peça são os únicos passos manuais. O notebook fica desligado: nada pode depender dele.
 - Responda em português.
+
+## O que o código garante
+
+A chave da API é a mesma que o Claude usa, então ela não aprova nada. O ok é uma assinatura feita com o Face ID do Vitor na
+página `/ok`, e quem confere é o Raspberry (`scripts/approval.py`), que só guarda a chave pública.
+
+| Regra | Quem garante |
+|---|---|
+| Imprimir, aquecer e mover a mesa só com o ok dele | Raspberry: sem assinatura válida, o pedido falha |
+| O ok vale para aquela foto, aquele arquivo e uma vez só; o de aquecer não imprime | Raspberry |
+| Ok para imprimir depois de carregar o filamento | Raspberry pede outra assinatura com o bico quente |
+| Foto da mesa clara, e luz acesa ao começar, a qualquer hora | Raspberry recusa |
+| Das 18h às 6h, durante a impressão, luz só para a foto, a cada 5 min | `pi_agent.py` acende; se a lâmpada falhar, a foto sai escura e `ao-vivo` avisa |
+| Bico levantado e no meio da mesa antes de aquecer para o filamento | Raspberry, sempre nessa ordem |
+| Arquivo que sai da mesa, sem `G29` ou quente demais | Raspberry recusa, além do `fatiar.py` |
+| Mesa inteira e vazia, filamento certo, ninguém mexendo | **só o Vitor**, que marca isso antes de assinar: não há sensor |
+
+Fora do alcance destas travas: quem entra no Raspberry por SSH, usa a tela do OctoPrint ou a própria impressora.
+
+Cadastrar um celular: abrir `https://3d.vsoller.com.br/ok`, criar a chave, pôr a linha em `~/.vsoller3d_approvers` no Raspberry
+e conferir se o código que `python3 ~/vsoller3d/approval.py` mostra é o mesmo da tela.
 
 ## Filamentos
 
@@ -32,15 +56,18 @@ deixe em branco; se for conta sua, use `--estimativa`. Em rolo estimado, a API d
    (`python3 nuvem/filamentos.py listar`). Não sabe qual usar? Pergunte.
 3. `python3 nuvem/fila.py enviar Nome_PLA.gcode peca.stl --titulo "..." --filamento fil-pla-branco --pasta GADGETS/Nome`.
    Ele diz quanto a peça gasta e quanto resta no rolo; se avisar que pode não chegar, conte ao Vitor antes do ok.
-4. Em até ~1 min: `fila.py foto <id> mesa.jpg`. A luz acende e apaga sozinha. **Mostre a foto** com material, cor, gramas e
-   tempo, e ofereça: imprimir (filamento já no lugar e mesa vazia), aquecer para carregar o filamento, ou cancelar.
-   Se houver algo na mesa ou a foto estiver escura demais, diga.
-5. Se ele pedir para carregar: `fila.py aquecer <id>`. Liga a impressora e aquece o bico. Quando `ver` mostrar `heated`
-   (uns 3 a 5 min), avise que ele tem 15 min e que o bico está quente. Sem confirmação, o bico desliga sozinho e o pedido
-   volta para uma foto nova.
-6. Só com o ok dele para **essa** foto: `fila.py confirmar <id> <bedKey>`. A foto vale 30 min e o ok, 10 min. Se passar,
-   `fila.py nova-foto <id>` e pergunte de novo.
+4. Em até ~1 min: `fila.py foto <id> mesa.jpg`. **Mostre a foto** com material, cor, gramas e tempo, e mande o link que o
+   comando mostra. É nele que o Vitor manda imprimir, aquecer para carregar o filamento, ou mover a mesa se ela não couber
+   inteira na foto. Se houver algo na mesa ou a foto estiver escura demais, diga.
+5. Se ele aquecer, `ver` mostra `heated` em uns 3 a 5 min: avise que ele tem 15 min e que o bico está quente. O ok para
+   imprimir é outro, no mesmo link, depois do filamento. Sem ele, o bico desliga sozinho e o pedido volta para uma foto nova.
+6. A foto vale 30 min e o ok, 10 min. Se passar, `fila.py nova-foto <id>` e mande o link de novo.
 7. `fila.py ver <id>`: `started` = começou; `failed` traz o motivo em `error`.
+
+Para acender a luz a qualquer hora, também durante a impressão, com uma foto junto: `fila.py luz`. O Home Assistant apaga
+depois de 60 s, ou deixa como está se ela já estava acesa. É a única coisa que o Claude liga sozinho.
+
+Para acompanhar: `fila.py ao-vivo <printId> foto.jpg` (foto nova a cada minuto, ou a cada 5 das 18h às 6h; avisa se saiu escura).
 
 Durante a impressão, o Home Assistant manda o andamento para o iPhone dele e, no fim, desliga a tomada depois de esfriar.
 

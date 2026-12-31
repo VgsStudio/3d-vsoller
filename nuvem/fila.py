@@ -3,11 +3,13 @@
 
     fila.py enviar peca.gcode peca.stl --titulo "Suporte" --filamento fil-pla-branco --pasta GADGETS/Suporte
     fila.py ver [job-id]            estado; sem id, lista os pedidos
-    fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o bedKey dela
+    fila.py foto job-id mesa.jpg    baixa a foto da mesa e mostra o link onde a pessoa dá o ok
     fila.py nova-foto job-id        pede outra foto
-    fila.py aquecer job-id          SÓ se a pessoa pedir: liga e aquece o bico para carregar o filamento (até 15 min)
-    fila.py confirmar job-id bedKey SÓ depois de a pessoa ver essa foto e mandar imprimir
+    fila.py ao-vivo print-id foto.jpg     última foto da impressão em andamento (print-id = printId de "ver")
+    fila.py luz                     acende a luz do sótão por 60 s, a qualquer hora; durante a impressão, tira uma foto junto
     fila.py cancelar job-id
+
+Imprimir, aquecer e mover a mesa não têm comando: só a pessoa, com Face ID, no link que "foto" mostra. O Raspberry confere.
 
 A chave vem de VSOLLER_3D_API_KEY ou, na nuvem, é posta pelo proxy (segredo de rede do host da API)."""
 import argparse
@@ -16,12 +18,14 @@ import hashlib
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fatiar import check, grams  # noqa: E402
 
+DARK = 20000  # bytes; as fotos dessa câmera têm 25 a 58 kB com luz e menos de 18 kB no escuro
 API = os.environ.get("VSOLLER_3D_API_BASE", "https://api.3d.vsoller.com.br")
 
 
@@ -34,6 +38,14 @@ def api(path, method="GET", payload=None):
             return json.load(r)
     except urllib.error.HTTPError as exc:
         sys.exit(f"API {exc.code}: {exc.read().decode(errors='replace')[:300]}")
+
+
+def save_photo(url, path):
+    with urllib.request.urlopen(url, timeout=60) as r, open(path, "wb") as f:
+        data = r.read()
+        f.write(data)
+    if len(data) < DARK:
+        print("ATENÇÃO: foto escura. Não serve para o ok nem para acompanhar: peça à pessoa para acender a luz.", file=sys.stderr)
 
 
 def main():
@@ -50,11 +62,11 @@ def main():
     p = sub.add_parser("foto")
     p.add_argument("id")
     p.add_argument("saida")
-    sub.add_parser("nova-foto").add_argument("id")
-    sub.add_parser("aquecer").add_argument("id")
-    p = sub.add_parser("confirmar")
+    p = sub.add_parser("ao-vivo")
     p.add_argument("id")
-    p.add_argument("bedKey")
+    p.add_argument("saida")
+    sub.add_parser("nova-foto").add_argument("id")
+    sub.add_parser("luz")
     sub.add_parser("cancelar").add_argument("id")
     a = ap.parse_args()
 
@@ -91,12 +103,23 @@ def main():
         j = api(f"/jobs/{a.id}")
         if not j.get("bedPhotoUrl"):
             sys.exit(f"ainda sem foto (estado: {j['status']})")
-        with urllib.request.urlopen(j["bedPhotoUrl"], timeout=60) as r, open(a.saida, "wb") as f:
-            f.write(r.read())
-        print(j["bedKey"])
+        save_photo(j["bedPhotoUrl"], a.saida)
+        print(f"https://3d.vsoller.com.br/ok/{j['id']}?t={j['approvalToken']}")
+    elif a.cmd == "luz":
+        asked = api("/light", "POST", {})["requestedAt"]
+        for _ in range(18):  # the Raspberry looks every 20 s
+            time.sleep(5)
+            if api("/light")["litAt"] >= asked:
+                return print("o Raspberry mandou acender a luz; confira na próxima foto")
+        sys.exit("o Raspberry não respondeu em 90 s: a luz pode não ter acendido")
+    elif a.cmd == "ao-vivo":
+        p = api(f"/prints/{a.id}")
+        print(p["status"], f"{p.get('progressPercent') or 0}%", f"bico {p.get('nozzleTemp')}", f"mesa {p.get('bedTemp')}")
+        if not p.get("photos"):
+            sys.exit("ainda sem foto")
+        save_photo("https://3d.vsoller.com.br/" + p["photos"][-1], a.saida)
     else:
-        body = {"nova-foto": {"status": "ready"}, "aquecer": {"status": "heat_requested"}, "cancelar": {"status": "cancelled"},
-                "confirmar": {"status": "confirmed", "bedKey": getattr(a, "bedKey", None)}}[a.cmd]
+        body = {"nova-foto": {"status": "ready"}, "cancelar": {"status": "cancelled"}}[a.cmd]
         print(api(f"/jobs/{a.id}", "PATCH", body)["status"])
 
 

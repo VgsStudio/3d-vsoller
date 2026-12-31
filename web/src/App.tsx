@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { PrintsProvider } from "./api/usePrints";
+import { Approve, Enroll } from "./pages/Approve";
 import { Filaments } from "./pages/Filaments";
 import { Home } from "./pages/Home";
 import { PrintDetail } from "./pages/PrintDetail";
@@ -34,6 +35,8 @@ function App() {
           <Route path="/" element={<Home />} />
           <Route path="/filamentos" element={<Filaments />} />
           <Route path="/impressora" element={<Workshop />} />
+          <Route path="/ok" element={<Enroll />} />
+          <Route path="/ok/:id" element={<Approve />} />
           <Route path="/impressoes/:id" element={<PrintDetail />} />
           <Route path="/conjuntos/:id" element={<SetDetail />} />
         </Routes>
