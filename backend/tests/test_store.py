@@ -49,4 +49,12 @@ store._table = FakeTable()
 store.new_print({**AGENT, "status": "completed"})
 store.new_print(NICE)
 assert len(store._table.rows) == 2
+
+# a set keeps its pieces, and never swallows or is swallowed by a running print
+store._table = FakeTable()
+store.new_print(AGENT)
+parts = [{"key": "media/set-a/preview/a.stl", "printId": "a", "out": [0.0, 0.0, 1.0]}]
+made = store.new_print({"id": "set-a", "title": "Urso e gorro", "category": "set", "status": "completed", "parts": parts})
+assert made["id"] == "set-a" and made["parts"][0]["printId"] == "a" and len(store._table.rows) == 2
+assert "parts" not in store.new_print({"title": "Copo", "parts": parts})
 print("ok")

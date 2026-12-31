@@ -1,19 +1,21 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Print } from "../types";
 import { filamentsFromHistory, type Filament } from "../data/filaments";
 import { fetchFilaments, fetchPrints } from "./client";
 
 interface Data {
   prints: Print[] | null;
+  /** Pieces that fit together. Each print is in one set at most. */
+  sets: Print[];
   filaments: Filament[];
   error: boolean;
 }
 
-const Ctx = createContext<Data>({ prints: null, filaments: [], error: false });
+const Ctx = createContext<Data>({ prints: null, sets: [], filaments: [], error: false });
 export const usePrints = () => useContext(Ctx);
 
 export function PrintsProvider({ children }: { children: ReactNode }) {
-  const [prints, setPrints] = useState<Print[] | null>(null);
+  const [items, setItems] = useState<Print[] | null>(null);
   const [stock, setStock] = useState<Filament[] | null>(null);
   const [error, setError] = useState(false);
 
@@ -26,10 +28,10 @@ export function PrintsProvider({ children }: { children: ReactNode }) {
       // Fast while something is printing, slow when idle, nothing at all in a background tab.
       let next = 60000;
       try {
-        const [items, filaments] = await Promise.all([fetchPrints(), fetchFilaments()]);
-        if (items.some((p) => p.status === "printing" || p.status === "paused")) next = 5000;
+        const [found, filaments] = await Promise.all([fetchPrints(), fetchFilaments()]);
+        if (found.some((p) => p.status === "printing" || p.status === "paused")) next = 5000;
         if (!cancelled) {
-          setPrints(items);
+          setItems(found);
           setStock(filaments);
           setError(false);
         }
@@ -53,6 +55,14 @@ export function PrintsProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const [prints, sets] = useMemo(() => {
+    if (!items) return [null, []];
+    const pieces = items.filter((p) => p.category !== "set");
+    const ids = new Set(pieces.map((p) => p.id));
+    // "cancelled" is a set that Vitor took apart; a set with a piece that left the site is incomplete
+    const whole = (s: Print) => s.category === "set" && s.status === "completed" && !!s.parts?.length && s.parts.every((part) => ids.has(part.printId));
+    return [pieces, items.filter(whole)];
+  }, [items]);
   const filaments = stock ?? (prints ? filamentsFromHistory(prints) : []);
-  return <Ctx.Provider value={{ prints, filaments, error }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ prints, sets, filaments, error }}>{children}</Ctx.Provider>;
 }

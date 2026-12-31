@@ -40,9 +40,11 @@ ALLOWED_FIELDS = {
     "thumbKey",  # still of the 3D preview
     "settings",  # slicing settings read from the gcode
     "filamentId",  # spool used, see filaments.py
+    "parts",  # category "set": the pieces that fit together, already in place (nuvem/conjuntos.py)
+    "setChecked",  # this print was already compared with the others
 }
 
-CATEGORIES = {"print", "issue", "maintenance"}
+CATEGORIES = {"print", "issue", "maintenance", "set"}
 STATUSES = {"queued", "printing", "paused", "completed", "failed", "cancelled", "open", "resolved", "monitoring"}
 
 
@@ -124,6 +126,8 @@ def new_print(data: dict) -> dict:
         "createdAt": now,
         "updatedAt": now,
     }
+    if item["category"] == "set":
+        item["parts"] = _to_decimal(data.get("parts") or [])
     _table.put_item(Item=item)
     return item
 
