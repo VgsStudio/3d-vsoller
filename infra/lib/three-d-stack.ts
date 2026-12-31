@@ -20,6 +20,7 @@ export interface ThreeDStackProps extends cdk.StackProps {
   parentZoneName: string; // vsoller.com.br
   hostedZoneId: string;
   adminApiKey: string;
+  roleApiKeys?: Record<string, string | undefined>;
 }
 
 export class ThreeDStack extends cdk.Stack {
@@ -73,6 +74,7 @@ export class ThreeDStack extends cdk.Stack {
         TABLE_NAME: table.tableName,
         MEDIA_BUCKET: mediaBucket.bucketName,
         ADMIN_API_KEY: props.adminApiKey,
+        ...Object.fromEntries(Object.entries(props.roleApiKeys ?? {}).filter(([, v]) => v)),
       },
     });
     table.grantReadWriteData(apiFn);

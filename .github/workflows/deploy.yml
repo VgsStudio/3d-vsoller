@@ -47,4 +47,7 @@ jobs:
         working-directory: infra
         env:
           ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          PI_API_KEY: ${{ secrets.PI_API_KEY }}
+          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+          ACTIONS_API_KEY: ${{ secrets.ACTIONS_API_KEY }}
         run: npx cdk deploy --all --require-approval never

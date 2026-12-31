@@ -112,4 +112,29 @@ for ct, code in (("image/jpeg", 200), ("model/stl", 200), ("application/octet-st
     assert call("POST", "/prints/p/upload-url", {"kind": "photo", "filename": "a.jpg", "contentType": ct})[0] == code, ct
 key = call("POST", "/prints/..%2F.. x/upload-url", {"filename": "../a.jpg", "contentType": "image/jpeg"})[1]["key"]
 assert re.fullmatch(r"media/[A-Za-z0-9_-][A-Za-z0-9_.-]*/photos/[0-9a-f]{8}-[A-Za-z0-9_.-]+", key) and "/../" not in key, key
+
+# one key per role: each does its own part and nothing else
+os.environ.update(PI_API_KEY="pi", CLAUDE_API_KEY="cl", ACTIONS_API_KEY="ga")
+code, j2 = call("POST", "/jobs", NEW, key="cl")
+p2 = "/jobs/" + j2["id"]
+assert code == 201 and call("POST", "/jobs", NEW, key="pi")[0] == 403 and call("POST", "/jobs", NEW, key="ga")[0] == 401
+assert call("GET", p2, key="pi")[0] == 200 and call("GET", "/jobs", key="ga")[0] == 401
+assert call("PATCH", p2, {"status": "ready"}, key="cl")[0] == 200
+assert call("POST", p2 + "/bed-upload", key="cl")[0] == 403  # Claude cannot hand in a photo of the bed
+bed2 = call("POST", p2 + "/bed-upload", key="pi")[1]["key"]
+assert call("PATCH", p2, {"status": "awaiting_confirmation", "bedKey": bed2, "nonce": "n"}, key="cl")[0] == 403
+assert call("PATCH", p2, {"status": "awaiting_confirmation", "bedKey": bed2, "nonce": "n"}, key="pi")[0] == 200
+assert call("PATCH", p2, {"nonce": "x"}, key="cl")[0] == 403 and call("PATCH", p2, {"status": "started"}, key="cl")[0] == 403
+assert call("PATCH", p2, {"status": "cancelled"}, key="cl")[0] == 200
+assert call("POST", "/light", key="cl")[0] == 200 and call("POST", "/light", {"lit": True}, key="pi")[0] == 200 and call("POST", "/light", key="ga")[0] == 401
+spool = {"material": "PLA", "color": "Azul", "hex": "#0000FF"}
+assert call("POST", "/filaments", spool, key="pi")[0] == 401 and call("POST", "/filaments", spool, key="ga")[0] == 401
+assert call("POST", "/filaments", spool, key="cl")[0] == 201
+made = call("POST", "/prints", {"title": "Conjunto", "category": "set"}, key="ga")[1]["id"]
+for k in ("pi", "cl", "ga", "k"):
+    assert call("PATCH", "/prints/" + made, {"progressPercent": 1}, key=k)[0] == 200, k
+assert call("PATCH", "/prints/" + made, {"progressPercent": 1}, key="")[0] == 401
+for name in ("PI_API_KEY", "CLAUDE_API_KEY", "ACTIONS_API_KEY"):  # a role without a key does not exist; an empty key opens nothing
+    os.environ[name] = ""
+assert call("GET", "/jobs", key="")[0] == 401 and call("GET", "/jobs", key="pi")[0] == 401 and call("GET", "/jobs")[0] == 200
 print("ok")
