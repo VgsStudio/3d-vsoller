@@ -73,8 +73,8 @@ def _started(p):
 
 
 def _view(row, prints):
-    out = {"brand": "", "note": "", "buyUrl": "", "image": "", "spoolGrams": None, "measuredGrams": None, "measuredAt": None,
-           "estimated": False, "active": True, **row}
+    out = {"brand": "", "note": "", "buyUrl": "", "image": "", "spoolGrams": None, "price": None, "measuredGrams": None, "measuredAt": None,
+           "estimated": False, "active": True, "low": False, **row}
     since = float(out["measuredAt"] or 0)
     used = sum(_grams(p) for p in prints if p.get("filamentId") == row["id"] and _started(p) >= since)
     out["usedGrams"] = round(used, 1)
@@ -109,12 +109,18 @@ def _clean(data):
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 10000:
                 raise Invalid(f"{k} must be grams, 0 to 10000")
             out[k] = value
-    for k in ("active", "estimated"):
+    if data.get("price") is not None:
+        price = data["price"]
+        if isinstance(price, bool) or not isinstance(price, (int, float)) or not 0 < price <= 10000:
+            raise Invalid("price must be reais per spool, up to 10000")
+        out["price"] = price
+    for k in ("active", "estimated", "low"):
         if k in data:
             out[k] = bool(data[k])
     if "measuredGrams" in out:
         out["measuredAt"] = int(time.time())
         out.setdefault("estimated", False)
+        out.setdefault("low", False)  # the amount says it better
     return out
 
 

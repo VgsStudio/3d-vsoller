@@ -31,6 +31,7 @@ export function Filaments() {
           <section key={f.id}>
             <FilamentCard filament={f} />
             {(f.brand || f.note) && <p>{[f.brand, f.note].filter(Boolean).join(", ")}</p>}
+            {!!f.price && <p>R$ {Math.round(f.price).toLocaleString("pt-BR")} o rolo</p>}
             <p>
               {pieces > 0 ? (
                 <Link to={`/?filamento=${f.id}#pecas`}>

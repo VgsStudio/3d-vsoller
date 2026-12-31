@@ -95,20 +95,22 @@ def shoot(out: str, width: int, height: int, samples: int) -> None:
         Image.open(scene.render.filepath).save(out, quality=86, method=6)
 
 
-def render(stl: str, hex_color: str, out: str) -> None:
+def render(parts: list[tuple[str, str]], out: str) -> None:
+    """parts: (stl, color) of each piece, already in place when there is more than one."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    piece = load(stl)
+    pieces = [load(stl) for stl, _ in parts]
 
-    points = [v.co for v in piece.data.vertices]
+    points = [v.co for piece in pieces for v in piece.data.vertices]
     low = Vector([min(p[k] for p in points) for k in range(3)])
     high = Vector([max(p[k] for p in points) for k in range(3)])
     scale, middle = 2 / (high - low).length, (low + high) / 2
-    piece.scale = (scale,) * 3
-    piece.location = (-middle.x * scale, -middle.y * scale, -low.z * scale)
+    for piece, (_, hex_color) in zip(pieces, parts):
+        piece.scale = (scale,) * 3
+        piece.location = (-middle.x * scale, -middle.y * scale, -low.z * scale)
+        paint(piece, hex_color)
     target = Vector((0, 0, (high.z - low.z) * scale / 2))
 
-    white = min(linear(hex_color)) > 0.6
-    paint(piece, hex_color)
+    white = any(min(linear(hex_color)) > 0.6 for _, hex_color in parts)
     table(0.34 if white else 0.42)
     area_light((-3.2, -1.2, 4.2), target, 2.2, 135 if white else 210)
     area_light((3.5, -3, 2), target, 3, 40)
@@ -127,4 +129,4 @@ def render(stl: str, hex_color: str, out: str) -> None:
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         sys.exit(__doc__)
-    render(*sys.argv[1:])
+    render([(sys.argv[1], sys.argv[2])], sys.argv[3])

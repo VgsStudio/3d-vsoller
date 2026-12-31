@@ -26,7 +26,8 @@ dd { font-variant-numeric: tabular-nums; }
 header, main > *, footer { padding-inline: var(--gutter); }
 header { display: flex; justify-content: space-between; gap: 16px; padding-block: 12px; }
 header a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
-.brand { font-weight: 600; }
+.brand { min-width: 44px; }
+.brand svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 nav { display: flex; gap: clamp(14px, 2.4vw, 32px); }
 nav a { color: var(--soft); }
 nav a:hover, nav a.active { color: var(--ink); }
@@ -115,8 +116,11 @@ h2.title { margin-block: clamp(64px, 8vw, 120px) 32px; }
 .info dl div { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid var(--line); }
 .info dd { text-align: right; }
 .info .dot { width: 15px; height: 15px; margin-right: 8px; vertical-align: -2px; }
+.info .link { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #0004; }
 .files { display: flex; flex-wrap: wrap; gap: 10px; }
-.files a { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 500; }
+.files a, .join { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 500; }
+.join { margin-top: 24px; border: 0; cursor: pointer; }
+.members { display: grid; grid-template-columns: 1fr 1fr; margin-top: 24px; }
 
 @media (max-width: 760px) {
   .track { margin-top: 8px; }

@@ -13,7 +13,7 @@ export function FilamentCard({ filament: f }: { filament: Filament }) {
       <Spool filament={f} />
       <h3>{filamentName(f)}</h3>
       {left == null ? (
-        <p>Quantidade não informada</p>
+        <p className={f.low ? "low" : undefined}>{f.low ? "Resta pouco" : "Quantidade não informada"}</p>
       ) : left <= 0 ? (
         <p className="low">Acabou</p>
       ) : (

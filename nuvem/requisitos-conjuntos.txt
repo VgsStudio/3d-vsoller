@@ -1,0 +1,10 @@
+trimesh
+scipy
+shapely
+networkx
+embreex
+fast_simplification
+manifold3d
+mapbox_earcut
+bpy
+pillow

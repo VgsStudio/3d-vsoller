@@ -50,6 +50,16 @@ registro DNS de `3d.vsoller.com.br`, o role de OIDC do GitHub Actions, **e já s
 conteúdo de `web/dist` pro bucket do site + invalida o CloudFront** (via `s3deploy.BucketDeployment`
 em `three-d-stack.ts`) — não precisa de `aws s3 sync`/`create-invalidation` manual.
 
+## Conjuntos: peças que se encaixam
+
+Quando uma impressão termina, `nuvem/conjuntos.py` compara o modelo dela com os outros e descobre sozinho quais se
+encaixam e em que posição (urso e gorro, caixa e tampa, plaquinha e base). A conta é só geometria, em
+`nuvem/encaixes.py`: contornos que casam, e a peça "solta" sobre a outra até entrar. Roda de hora em hora em
+`.github/workflows/conjuntos.yml` e grava um registro de categoria `set`, com as peças já posicionadas.
+
+Juntou o que não devia? `python nuvem/conjuntos.py --separar <id do conjunto>`: ele some do site e não volta.
+Testes: `python nuvem/test_encaixes.py`.
+
 ## Atualizando o log de impressões
 
 A chave de admin (`ADMIN_API_KEY`) fica em `infra/.env` (não versionado, usada nos deploys locais)

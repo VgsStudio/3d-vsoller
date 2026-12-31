@@ -91,7 +91,7 @@ def main():
         print(job["id"])
         print(f"filamento: {spool['material']} {spool['color']}, gasta {need} g; "
               + ("quantidade no rolo não informada" if left is None else f"restam {left} g no rolo"), file=sys.stderr)
-        if left is not None and need > left * 0.95:
+        if spool.get("low") if left is None else need > left * 0.95:
             print("ATENÇÃO: o rolo pode não chegar até o fim. Avise a pessoa antes de confirmar.", file=sys.stderr)
     elif a.cmd == "ver" and not a.id:
         for j in api("/jobs")["items"][-20:]:
