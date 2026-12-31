@@ -9,7 +9,14 @@ export type PrintStatus =
   | "monitoring"
   | "resolved";
 
-export type EntryCategory = "print" | "issue" | "maintenance";
+export type EntryCategory = "print" | "issue" | "maintenance" | "set";
+
+/** One piece of a set, already in its place. `out` is the way it comes out, zero for the one that stays. */
+export interface SetPart {
+  key: string;
+  printId: string;
+  out: [number, number, number];
+}
 
 export interface PrintSettings {
   layerHeight?: number;
@@ -50,6 +57,8 @@ export interface Print {
   thumbKey?: string | null;
   settings?: PrintSettings;
   tags?: string[];
+  /** Only on category "set": pieces that fit together, found by nuvem/conjuntos.py. */
+  parts?: SetPart[];
   createdAt: number;
   updatedAt: number;
 }

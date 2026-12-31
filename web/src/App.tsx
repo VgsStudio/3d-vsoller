@@ -4,6 +4,7 @@ import { PrintsProvider } from "./api/usePrints";
 import { Filaments } from "./pages/Filaments";
 import { Home } from "./pages/Home";
 import { PrintDetail } from "./pages/PrintDetail";
+import { SetDetail } from "./pages/SetDetail";
 import { Workshop } from "./pages/Workshop";
 
 function App() {
@@ -34,6 +35,7 @@ function App() {
           <Route path="/filamentos" element={<Filaments />} />
           <Route path="/impressora" element={<Workshop />} />
           <Route path="/impressoes/:id" element={<PrintDetail />} />
+          <Route path="/conjuntos/:id" element={<SetDetail />} />
         </Routes>
       </main>
       <footer>

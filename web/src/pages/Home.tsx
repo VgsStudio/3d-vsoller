@@ -42,7 +42,7 @@ function Printing({ print }: { print: Print }) {
 }
 
 export function Home() {
-  const { prints, filaments, error } = usePrints();
+  const { prints, sets, filaments, error } = usePrints();
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState("");
   const chosen = params.get("filamento");
@@ -68,6 +68,8 @@ export function Home() {
     const text = normalize(`${p.title} ${p.description ?? ""} ${p.material ?? ""}`);
     return words.every((w) => text.includes(w));
   });
+  // Pieces that fit together take one place in the grid, where the newest of them would be.
+  const cards = [...new Set(shown.map((p) => sets.find((s) => s.parts?.some((part) => part.printId === p.id)) ?? p))];
   const used = filaments.filter((f) => pieces.some((p) => filamentIdOf(p) === f.id));
 
   return (
@@ -95,8 +97,8 @@ export function Home() {
             <button aria-pressed={failures} onClick={() => set("falhas", failures ? null : "1")}>Não deram certo</button>
             <input id="busca" type="search" placeholder="Buscar peça" aria-label="Buscar peça" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          {shown.length ? (
-            <div className="grid">{shown.map((p) => <PrintCard key={p.id} print={p} />)}</div>
+          {cards.length ? (
+            <div className="grid">{cards.map((p) => <PrintCard key={p.id} print={p} />)}</div>
           ) : (
             <p className="empty">Nenhuma peça com esse filtro.</p>
           )}
