@@ -76,4 +76,15 @@ Modelos já impressos estão no site: `GET https://api.3d.vsoller.com.br/prints`
 
 Chave: na nuvem, segredo de rede do host `api.3d.vsoller.com.br`, cabeçalho `x-api-key`. Nunca no repositório (é público).
 
+Uma chave por papel (`backend/app/auth.py`), para trocar uma sem mexer nas outras. Todas vão no mesmo cabeçalho:
+
+| Chave | Onde fica | O que faz |
+|---|---|---|
+| `ADMIN_API_KEY` | `infra/.env` do notebook e segredo do GitHub | tudo; é a do Vitor |
+| `PI_API_KEY` | `~/.vsoller3d_agent.env` do Raspberry, como `VSOLLER_3D_API_KEY` | foto da mesa, andamento da impressão, registros do site |
+| `CLAUDE_API_KEY` | segredo de rede do ambiente da nuvem | pedir impressão, cancelar, luz, filamentos, registros do site |
+| `ACTIONS_API_KEY` | segredo do GitHub | só registros do site (conjuntos) |
+
+Nenhuma delas dá o ok. As três últimas só existem se estiverem nos segredos do GitHub: o deploy as leva para a API.
+
 Testes: `python backend/tests/test_jobs.py`, `python backend/tests/test_filaments.py` e `python scripts/test_fila.py` (não tocam na AWS nem na impressora).

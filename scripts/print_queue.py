@@ -13,8 +13,8 @@ Printing, heating and moving the bed each need Vitor's own signature, checked he
 API is not enough. Never touches a running print, never cuts the power.
 
 ~/.vsoller3d_agent.env (chmod 600), besides what pi_agent.py uses:
-    HA_WEBHOOK_LIGHT=http://192.168.15.20:8123/api/webhook/...   lights the bed for the photo
-    HA_WEBHOOK_POWER=http://192.168.15.20:8123/api/webhook/...   turns the printer plug on
+    HA_WEBHOOK_LIGHT=http://<home-assistant>:8123/api/webhook/...   lights the bed for the photo
+    HA_WEBHOOK_POWER=http://<home-assistant>:8123/api/webhook/...   turns the printer plug on
 """
 import gzip
 import hashlib
@@ -115,6 +115,22 @@ def fetch(url, dest, md5):
         os.remove(part)
         raise JobError("o arquivo chegou diferente no Raspberry")
     os.replace(part, dest)
+
+
+FILES_FROM = "https://"  # where gcode and model may be downloaded from
+_JOB_ID = re.compile(r"job-[0-9a-f]{8}")
+_FILE = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,150}\.(%s)"
+_GCODE, _MODEL, _MD5 = re.compile(_FILE % "gcode", re.I), re.compile(_FILE % "stl|3mf", re.I), re.compile(r"[0-9a-f]{32}")
+
+
+def well_formed(job):
+    """What the API sends becomes paths on this disk, next to the list of phones that may approve. Only plain names in
+    the job's own folder get through, so nothing the API says can write anywhere else."""
+    text = {k: job.get(k) if isinstance(job.get(k), str) else "" for k in
+            ("id", "gcodeName", "modelName", "gcodeMd5", "modelMd5", "gcodeUrl", "modelUrl")}
+    return bool(_JOB_ID.fullmatch(text["id"]) and _GCODE.fullmatch(text["gcodeName"]) and _MODEL.fullmatch(text["modelName"])
+                and _MD5.fullmatch(text["gcodeMd5"]) and _MD5.fullmatch(text["modelMd5"])
+                and text["gcodeUrl"].startswith(FILES_FROM) and text["modelUrl"].startswith(FILES_FROM))
 
 
 def job_dir(job):
@@ -345,7 +361,7 @@ def light_on_request():
 def tick(first=False):
     heated = heat_watchdog()
     light_on_request()
-    jobs = site("/jobs?active=1")["items"]
+    jobs = [j for j in site("/jobs?active=1")["items"] if _JOB_ID.fullmatch(str(j.get("id")))]
     if heated and os.path.isfile(heat_file()):
         if next((j["status"] for j in jobs if j["id"] == heated), None) not in ("heated", "confirmed"):
             cool()  # cancelled, failed, or this process died while heating
@@ -371,7 +387,11 @@ def tick(first=False):
         return
     # one at a time, what the person is waiting for first
     order = ("confirmed", "heat_requested", "ready")
-    job = site(f"/jobs/{min(todo, key=lambda j: order.index(j['status']))['id']}")
+    chosen = min(todo, key=lambda j: order.index(j["status"]))
+    job = site(f"/jobs/{chosen['id']}")
+    if job.get("id") != chosen["id"] or not well_formed(job):
+        fail(chosen, "o pedido chegou com nome de arquivo ou endereço inválido")
+        return
     try:
         {"confirmed": start, "heat_requested": heat, "ready": prepare}[job["status"]](job)
     except JobError as exc:

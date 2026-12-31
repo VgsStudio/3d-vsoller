@@ -20,6 +20,12 @@ new ThreeDStack(app, "Vsoller3DStack", {
   parentZoneName: "vsoller.com.br",
   hostedZoneId: "Z02751983QMG471PEMGX6",
   adminApiKey,
+  // one key per holder (backend/app/auth.py); a role whose key is not set here does not exist
+  roleApiKeys: {
+    PI_API_KEY: process.env.PI_API_KEY,
+    CLAUDE_API_KEY: process.env.CLAUDE_API_KEY,
+    ACTIONS_API_KEY: process.env.ACTIONS_API_KEY,
+  },
 });
 
 new GithubOidcStack(app, "Vsoller3DStack-GithubOidc", {

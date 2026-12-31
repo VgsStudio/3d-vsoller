@@ -45,5 +45,5 @@ jobs:
       - name: Compare and publish
         if: github.event_name != 'pull_request' && steps.new.outputs.count != '0'
         env:
-          VSOLLER_3D_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          VSOLLER_3D_API_KEY: ${{ secrets.ACTIONS_API_KEY || secrets.ADMIN_API_KEY }}  # the narrow key once it exists
         run: python nuvem/conjuntos.py
