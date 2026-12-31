@@ -218,7 +218,7 @@ def heated():
     calls.clear()
     approve(j, "aquecer")
     pq.tick()
-    assert status(j) == "heated" and calls == ["/hook/power", "M104 S215"], (status(j), calls)
+    assert status(j) == "heated" and calls == ["/hook/power", "G1 Z50 F600", "G28 X Y", "G1 X110 Y110 F3000", "M104 S215"], (status(j), calls)  # up, middle, then heat
     pq.tick()
     assert status(j) == "heated" and octo["nozzle"] == 215 and "print" not in calls
     return j, k

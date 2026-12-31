@@ -32,6 +32,7 @@ página `/ok`, e quem confere é o Raspberry (`scripts/approval.py`), que só gu
 | Ok para imprimir depois de carregar o filamento | Raspberry pede outra assinatura com o bico quente |
 | Foto da mesa clara, e luz acesa ao começar, a qualquer hora | Raspberry recusa |
 | Das 18h às 6h, durante a impressão, luz só para a foto, a cada 5 min | `pi_agent.py` acende; se a lâmpada falhar, a foto sai escura e `ao-vivo` avisa |
+| Bico levantado e no meio da mesa antes de aquecer para o filamento | Raspberry, sempre nessa ordem |
 | Arquivo que sai da mesa, sem `G29` ou quente demais | Raspberry recusa, além do `fatiar.py` |
 | Mesa inteira e vazia, filamento certo, ninguém mexendo | **só o Vitor**, que marca isso antes de assinar: não há sensor |
 

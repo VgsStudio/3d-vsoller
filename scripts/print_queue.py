@@ -286,6 +286,11 @@ def nozzle_temp():
     return ((octo("/api/printer").get("temperature") or {}).get("tool0") or {}).get("actual") or 0
 
 
+# Vitor's rule: nozzle up and over the middle of the bed before it heats, so there is room for his hands. Up first and
+# relative (nothing is homed after power-on), and Z is never homed: that would drive the nozzle into a piece left there.
+TO_THE_MIDDLE = ["G91", "G1 Z50 F600", "G90", "G28 X Y", "G1 X110 Y110 F3000", "M400"]  # M400 = wait until it is there
+
+
 def heat(job):
     approved(job, "aquecer")
     site(f"/jobs/{job['id']}", "PATCH", {"status": "heating"})
@@ -294,8 +299,8 @@ def heat(job):
     wait_ready()
     with open(heat_file(), "w") as f:
         json.dump({"job": job["id"], "at": time.time()}, f)
-    octo("/api/printer/command", "POST", {"commands": [f"M104 S{target}"]})
-    deadline = time.time() + READY_TIMEOUT
+    octo("/api/printer/command", "POST", {"commands": [*TO_THE_MIDDLE, f"M104 S{target}"]})
+    deadline = time.time() + READY_TIMEOUT + 60  # the move comes first
     while nozzle_temp() < target - 3:
         if time.time() > deadline:
             raise JobError("o bico não chegou à temperatura")
