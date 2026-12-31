@@ -83,11 +83,17 @@ def related(p, q):
     return shared or (0.5 if abs(finished(p) - finished(q)) < CLOSE else 0)
 
 
+def stands_on(top, base):
+    """"X Base" is for the other "X", with every word of X: "Caixa ESP32 Base" is not for a "Caixinha (caixa e tampa)"."""
+    mine, own = set(words(top["title"])), set(words(base["title"]))
+    return bool(own & BASES) and not mine & BASES and bool(own - BASES) and own - BASES <= mine
+
+
 def name(prints):
     """"Golden Jacket Base" + "Golden Jacket Jaqueta" = "Golden Jacket"; "Urso X3 Leve" + "Gorro X3 Leve" = "Urso e gorro"."""
     if len(prints) == 1:
         return prints[0]["title"]
-    lists = [[w for w in p["title"].split() if words(w)] for p in prints]
+    lists = [[w.strip("(),") for w in p["title"].split() if words(w)] for p in prints]
     same = []
     for group in zip(*lists):
         if len({w.lower() for w in group}) > 1:
@@ -147,9 +153,9 @@ def joints(prints, new, folder):
     found = []
     for p, q in pairs:
         fits = dict(known.get((path[p["id"]], path[q["id"]]), {}))
-        if p is not q and related(p, q) >= 1:
+        if p is not q:
             for x, y, swap in ((p, q, False), (q, p, True)):
-                if BASES & set(words(x["title"])) and not BASES & set(words(y["title"])):
+                if stands_on(y, x):
                     for i, a in enumerate(models[path[p["id"]]]):
                         for j, b in enumerate(models[path[q["id"]]]):
                             lying = (i, j) not in fits and encaixes.rest(*((b, a) if swap else (a, b)))
@@ -178,11 +184,15 @@ def assemble(found, models):
         one, two = (models[pid][i].mesh.extents for pid, i in (x, y))
         return abs(np.sort(one) - np.sort(two)).max() < 1
 
-    together = {}
+    together, holds = {}, {}
     for *_, a, b, f in found:
         mine, others = together.get(top(a), [a]), together.get(top(b), [b])
         if b in parent or (a, f.slot) in taken or top(a) == top(b) or any(alike(x, y) for x in mine for y in others):
             continue  # the slot is taken, or this would put two copies of a piece in the same set
+        if f.slot[0] == "top" and holds.get(a, set()) - {b[0]}:
+            continue  # this base already has its piece, proven by the shape
+        if f.slot[0] != "top":
+            holds.setdefault(a, set()).add(b[0])
         together[top(a)] = mine + others
         parent[b] = (a, f)
         taken.add((a, f.slot))

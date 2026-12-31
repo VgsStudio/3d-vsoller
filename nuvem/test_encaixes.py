@@ -62,12 +62,17 @@ if __name__ == "__main__":
     assert conjuntos.name([a, b]) == "Golden Jacket"
     assert conjuntos.name([{"title": "Urso X3 Leve Pla Branco"}, {"title": "Gorro X3 Leve Pla Vermelho"}]) == "Urso e gorro"
 
+    box_base = {"title": "Caixa Esp32 Base Pla Cinza"}
+    assert conjuntos.stands_on(b, a) and not conjuntos.stands_on(a, b)
+    assert not conjuntos.stands_on({"title": "Caixinha coração para joias (caixa, tampa e coração)"}, box_base)
+
     conjuntos.download = lambda p, folder: p["stlKey"]
     prints = [item("t1", "Caixa Pote", tub, 1), item("l1", "Caixa Tampa", lid, 2), item("t2", "Caixa Pote", tub, 20), item("l2", "Caixa Tampa", lid, 21),
-              item("s", "Pino", stand, 10), item("h", "Chapeu", hat, 25), item("p", "Caixa Placa", plate, 2)]
+              item("s", "Pino", stand, 10), item("h", "Chapeu", hat, 25), item("p", "Caixa Placa", plate, 2),
+              item("jb", "Jaqueta Base", other, 5), item("j", "Jaqueta", hat, 6)]
     sets = conjuntos.build({p["id"] for p in prints}, prints, {}, FOLDER)
     # each lid on the box of its time; the hat fits the peg, but nothing relates two prints two weeks apart
-    assert sorted((s["id"], s["prints"]) for s in sets) == [("set-t1", ["t1", "l1"]), ("set-t2", ["t2", "l2"])], sets
+    assert sorted((s["id"], s["prints"]) for s in sets) == [("set-jb", ["jb", "j"]), ("set-t1", ["t1", "l1"]), ("set-t2", ["t2", "l2"])], sets
     # a lid that comes later: the box is looked at again, with everything it already has
     old = [{"parts": [{"printId": "t1"}, {"printId": "p"}]}]
     assert conjuntos.reopen({"l1"}, prints, old) == {"l1", "t1", "p"}
