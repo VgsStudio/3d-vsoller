@@ -145,7 +145,51 @@ export class ThreeDStack extends cdk.Stack {
       ),
     });
 
+    // A flood of requests costs money and scans the table each time. The Raspberry and the site together make a few
+    // requests per second at most, so this limit is never near in normal use.
+    (httpApi.defaultStage!.node.defaultChild as apigwv2.CfnStage).defaultRouteSettings = {
+      throttlingRateLimit: 50,
+      throttlingBurstLimit: 100,
+    };
+
     // ---------- CloudFront (site + media) ----------
+    const common = {
+      strictTransportSecurity: { accessControlMaxAge: cdk.Duration.days(365), includeSubdomains: false, override: true },
+      contentTypeOptions: { override: true },
+      referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN, override: true },
+      frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
+    };
+    // The approval page lives on this address: only the site's own scripts run here, and no other page can frame it.
+    const mediaHosts = ["s3.amazonaws.com", `s3.${this.region}.amazonaws.com`].map((h) => `https://${mediaBucket.bucketName}.${h}`);
+    const siteHeaders = new cloudfront.ResponseHeadersPolicy(this, "SiteHeaders", {
+      securityHeadersBehavior: {
+        ...common,
+        contentSecurityPolicy: {
+          override: true,
+          contentSecurityPolicy: [
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: blob: https:",
+            "font-src 'self' data:",
+            `connect-src 'self' data: blob: https://${props.apiDomain} ${mediaHosts.join(" ")}`,
+            "worker-src 'self' blob:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+          ].join("; "),
+        },
+      },
+    });
+    // Uploaded files are data, never pages: whatever their type, a browser that opens one runs nothing from it.
+    const mediaHeaders = new cloudfront.ResponseHeadersPolicy(this, "MediaHeaders", {
+      securityHeadersBehavior: {
+        ...common,
+        contentSecurityPolicy: { override: true, contentSecurityPolicy: "default-src 'none'; sandbox; frame-ancestors 'none'" },
+      },
+    });
+
     const distribution = new cloudfront.Distribution(this, "SiteDistribution", {
       domainNames: [props.siteDomain],
       certificate: siteCert,
@@ -154,12 +198,14 @@ export class ThreeDStack extends cdk.Stack {
         origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        responseHeadersPolicy: siteHeaders,
       },
       additionalBehaviors: {
         "media/*": {
           origin: origins.S3BucketOrigin.withOriginAccessControl(mediaBucket),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: mediaHeaders,
         },
       },
       errorResponses: [
